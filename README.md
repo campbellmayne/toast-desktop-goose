@@ -2,11 +2,11 @@
 
 ![Toast](assets/hero.png)
 
-Toast is a tiny pixel-art goose who lives on your Windows desktop. He grows tomatoes while you focus.
+Toast is a tiny pixel-art goose who lives on top of your Windows taskbar. He grows tomatoes while you focus.
 
 - **Pomodoro garden.** Click Toast's flower pot to start a focus session. The tomato plant grows as the timer runs, and when the session finishes a tomato ripens into your basket.
 - **Feed him.** Drag a tomato from the pot onto Toast. A fed goose is a happy goose.
-- **Personality.** Toast wanders, naps, sits quietly beside you while you focus, and honks. If he's hungry or you keep poking him, he gets grumpy (💢) and **chases your mouse** until he catches it. When he gets really hungry he waddles over to the pot and helps himself.
+- **Personality.** Toast waddles along the taskbar, naps, sits quietly beside you while you focus, and honks. If he's hungry or you keep poking him, he gets grumpy (💢) and **chases your mouse** along the taskbar until he catches it. When he gets really hungry he waddles over to the pot and helps himself.
 - **Unlocks.** Finishing sessions unlocks hats: party hat (3), flower (6), beanie (10), chef's hat (15), golden tomatoes (20), top hat (25) and crown (40).
 - **Light.** It's one ~450 KB native exe with no runtime, browser engine or GPU use. It uses a few MB of RAM, ticks slowly when Toast is calm, and hides itself while a fullscreen game or presentation is running.
 
@@ -20,10 +20,11 @@ The installer isn't code-signed, so Windows SmartScreen may say "Windows protect
 | Do this | What happens |
 |---|---|
 | Click the pot | Start, pause or resume the timer |
-| Drag the pot by its base | Move the garden |
-| Drag from the plant (when you have tomatoes) onto Toast | Feed him |
+| Drag a tomato from the pot onto Toast | Feed him |
+| Drag the pot's timer label | Slide the pot along the taskbar |
 | Click Toast | Pet him (but not too much...) |
-| Drag Toast | Pick him up. He'll complain |
+| Drag Toast up and let go | He flaps and floats back down to the taskbar |
+| Do that 3 times within 20 seconds | Angry honk. He chases your mouse along the taskbar |
 | Right-click Toast, the pot or the tray icon | Menu: timer lengths, wardrobe, stats, size, sounds, start with Windows, hide, quit |
 
 His progress is saved in `%APPDATA%\Toast\toast.ini`.

@@ -25,6 +25,8 @@ pub enum State {
     Happy { dur: f32 },
     Chase,
     Held,
+    /// dropped from up high: flapping and floating back down to the taskbar
+    Fall { vx: f32 },
     /// waddling to the garden to help himself to a tomato
     GoEat,
 }
@@ -71,6 +73,9 @@ pub struct Pet {
     pub bubble: Option<(Bubble, f32)>,
     pub hearts: f32,
     clicks: [f32; 6],
+    drops: [f32; 3],
+    /// chase the mouse as soon as he lands
+    angry_landing: bool,
     rng: u64,
 }
 
@@ -89,6 +94,8 @@ impl Pet {
             bubble: None,
             hearts: 0.0,
             clicks: [-100.0; 6],
+            drops: [-100.0; 3],
+            angry_landing: false,
             rng: seed | 1,
         }
     }
@@ -150,13 +157,21 @@ impl Pet {
         ((px - bx * self.scale) as f32, (py - BEAK_Y * self.scale) as f32)
     }
 
-    fn clamp_xy(&self, x: f32, y: f32, area: (i32, i32, i32, i32)) -> (f32, f32) {
-        let (w, h) = self.size();
-        let (l, t, r, b) = area;
-        (
-            x.clamp((l - w / 4) as f32, ((r - 3 * w / 4).max(l)) as f32),
-            y.clamp((t - h / 3) as f32, ((b - h).max(t)) as f32),
-        )
+    /// Window y at which Toast's feet rest on top of the taskbar.
+    pub fn ground(&self, area: (i32, i32, i32, i32)) -> f32 {
+        let (_, t, _, b) = area;
+        (b - self.size().1).max(t) as f32
+    }
+
+    fn clamp_x(&self, x: f32, area: (i32, i32, i32, i32)) -> f32 {
+        let w = self.size().0;
+        let (l, _, r, _) = area;
+        x.clamp((l - w / 4) as f32, ((r - 3 * w / 4).max(l)) as f32)
+    }
+
+    /// Toast lives on the taskbar: any point maps to the ground.
+    fn clamp_xy(&self, x: f32, _y: f32, area: (i32, i32, i32, i32)) -> (f32, f32) {
+        (self.clamp_x(x, area), self.ground(area))
     }
 
     fn clamp_to(&mut self, area: (i32, i32, i32, i32)) {
@@ -164,21 +179,14 @@ impl Pet {
     }
 
     fn random_spot(&mut self, area: (i32, i32, i32, i32), near: Option<f32>) -> (f32, f32) {
-        let (w, h) = self.size();
-        let (l, t, r, b) = area;
+        let w = self.size().0;
+        let (l, _, r, _) = area;
         let (minx, maxx) = (l as f32, (r - w).max(l) as f32);
-        let (miny, maxy) = (t as f32, (b - h).max(t) as f32);
-        // geese like the ground: half the time, stroll along the bottom of the screen
-        let y = if self.rand() < 0.5 { maxy } else { self.range(miny, maxy) };
         let x = match near {
             Some(d) => (self.x + self.range(-d, d)).clamp(minx, maxx),
             None => self.range(minx, maxx),
         };
-        let y = match near {
-            Some(d) => (self.y + self.range(-d / 2.0, d / 2.0)).clamp(miny, maxy),
-            None => y,
-        };
-        (x, y)
+        (x, self.ground(area))
     }
 
     fn choose(&mut self, ctx: &Ctx, out: &mut Vec<Out>) {
@@ -326,26 +334,53 @@ impl Pet {
                 }
             }
             State::Chase => {
+                // runs along the taskbar under the cursor; catches it when it's within reach
                 let right = ctx.cursor.0 as f32 > self.x + (CW * self.scale) as f32 / 2.0;
                 let (tx, ty) = self.beak_target(ctx.cursor.0, ctx.cursor.1, right);
                 let (tx, ty) = self.clamp_xy(tx, ty, ctx.area);
-                let caught = self.walk_to(tx, ty, 150.0 * s, dt);
+                let under = self.walk_to(tx, ty, 150.0 * s, dt);
                 self.right = right;
-                if caught {
+                let beak_y = ty + (BEAK_Y * self.scale) as f32;
+                let reach = ctx.cursor.1 as f32 >= beak_y - 30.0 * s;
+                if under && !reach && self.bubble.is_none() && self.rand() < dt * 0.8 {
+                    self.say(Bubble::Honk, 0.8);
+                    out.push(Out::Honk { angry: true });
+                }
+                if under && reach {
                     self.annoy = (self.annoy - 35.0).max(0.0);
                     self.say(Bubble::Honk, 1.5);
                     out.push(Out::Honk { angry: true });
                     out.push(Out::Caught);
                     self.set(State::Honk { dur: 1.2, angry: true });
-                } else if self.t > 10.0 {
+                } else if self.t > 12.0 {
                     // gave up, out of breath
                     self.annoy = (self.annoy - 10.0).max(0.0);
                     self.set(State::Idle { dur: 2.0 });
                 }
             }
             State::Held => {}
+            State::Fall { vx } => {
+                // gentle flapping descent with a little sideways drift
+                let ground = self.ground(ctx.area);
+                self.y += 70.0 * s * dt;
+                self.x = self.clamp_x(self.x + (vx + (self.t * 5.0).sin() * 10.0) * s * dt, ctx.area);
+                if vx.abs() > 1.0 {
+                    self.right = vx > 0.0;
+                }
+                if self.y >= ground {
+                    self.y = ground;
+                    if self.angry_landing {
+                        self.angry_landing = false;
+                        self.say(Bubble::Honk, 1.5);
+                        out.push(Out::Honk { angry: true });
+                        self.set(State::Chase);
+                    } else {
+                        self.set(State::Idle { dur: 1.5 });
+                    }
+                }
+            }
         }
-        if self.state != State::Held {
+        if !matches!(self.state, State::Held | State::Fall { .. }) {
             self.clamp_to(ctx.area);
         }
         out
@@ -401,10 +436,24 @@ impl Pet {
         self.set(State::Held);
     }
 
-    pub fn drop_down(&mut self) -> Vec<Out> {
+    /// Let go of Toast. `now` is a running clock in seconds. If he's above the taskbar he
+    /// flaps back down; being picked up three times in a short while makes him furious.
+    pub fn drop_down(&mut self, now: f32) -> Vec<Out> {
+        self.drops.rotate_left(1);
+        self.drops[2] = now;
+        let furious = self.drops.iter().all(|&d| now - d < 20.0);
+        let vx = if self.right { 12.0 } else { -12.0 };
+        if furious {
+            self.drops = [-100.0; 3];
+            self.annoy = self.annoy.max(70.0);
+            self.angry_landing = true;
+            self.say(Bubble::Honk, 1.5);
+            self.set(State::Fall { vx });
+            return vec![Out::Honk { angry: true }];
+        }
         self.annoy = (self.annoy + 4.0).min(100.0);
         self.say(Bubble::Honk, 1.0);
-        self.set(State::Idle { dur: 1.5 });
+        self.set(State::Fall { vx });
         vec![Out::Honk { angry: false }]
     }
 
@@ -419,7 +468,7 @@ impl Pet {
     /// Seconds until the next update is worth doing (lets the app sleep longer when calm).
     pub fn tick_hint(&self) -> u32 {
         match self.state {
-            State::Walk { .. } | State::Chase | State::GoEat | State::Held | State::Happy { .. } => 33,
+            State::Walk { .. } | State::Chase | State::GoEat | State::Held | State::Fall { .. } | State::Happy { .. } => 33,
             State::Honk { .. } | State::Eat { .. } => 60,
             State::Sleep { .. } => 250,
             _ => 100,
@@ -447,6 +496,7 @@ impl Pet {
             State::Eat { .. } => pick(EAT, 0.25),
             State::Happy { .. } => pick(HAPPY, 0.2),
             State::Held => pick(HELD, 0.12),
+            State::Fall { .. } => pick(HELD, 0.09),
         }
     }
 
@@ -558,7 +608,7 @@ mod tests {
         for _ in 0..(3600 * 4) {
             p.update(0.25, &c);
             assert!(p.x >= -(w as f32) / 4.0 - 0.5 && p.x <= (1920 - 3 * w / 4) as f32 + 0.5, "x={}", p.x);
-            assert!(p.y >= -(h as f32) / 3.0 - 0.5 && p.y <= (1040 - h) as f32 + 0.5, "y={}", p.y);
+            assert_eq!(p.y, (1040 - h) as f32, "Toast left the taskbar");
         }
     }
 
@@ -573,7 +623,7 @@ mod tests {
     fn annoyed_goose_chases_and_catches_cursor() {
         let mut p = Pet::new(100.0, 800.0, 3, 50.0, 90.0, 7);
         p.state = State::Idle { dur: 0.0 };
-        let c = ctx();
+        let c = Ctx { cursor: (500, 1000), ..ctx() };
         let out = p.update(0.05, &c);
         assert_eq!(p.state, State::Chase);
         assert!(out.contains(&Out::Honk { angry: true }));
@@ -640,6 +690,7 @@ mod tests {
             State::Chase,
             State::Held,
             State::GoEat,
+            State::Fall { vx: 3.0 },
         ];
         for (i, s) in states.iter().enumerate() {
             for right in [true, false] {
@@ -653,6 +704,72 @@ mod tests {
                 assert!(c.px.iter().any(|&x| x != 0));
             }
         }
+    }
+
+    #[test]
+    fn dropped_from_high_floats_down_to_taskbar() {
+        let c = ctx();
+        let mut p = Pet::new(500.0, 860.0, 3, 10.0, 0.0, 11);
+        p.pick_up();
+        p.y = 100.0;
+        p.drop_down(1.0);
+        assert!(matches!(p.state, State::Fall { .. }));
+        p.update(0.1, &c);
+        assert!(p.y > 100.0 && p.y < 200.0, "should float, not teleport: y={}", p.y);
+        run(&mut p, &c, 20.0);
+        assert_eq!(p.y, p.ground(c.area));
+        assert!(!matches!(p.state, State::Fall { .. } | State::Chase));
+    }
+
+    #[test]
+    fn three_quick_drops_make_him_chase() {
+        let c = Ctx { focus: true, ..ctx() };
+        let mut p = Pet::new(500.0, 860.0, 3, 10.0, 0.0, 11);
+        for i in 0..3 {
+            p.pick_up();
+            p.y = 300.0;
+            let out = p.drop_down(1.0 + i as f32 * 3.0);
+            if i == 2 {
+                assert!(out.contains(&Out::Honk { angry: true }));
+            }
+            let mut landed = false;
+            for _ in 0..400 {
+                p.update(0.05, &c);
+                if !matches!(p.state, State::Fall { .. }) {
+                    landed = true;
+                    break;
+                }
+            }
+            assert!(landed);
+        }
+        assert_eq!(p.state, State::Chase, "even during focus, three drops in a row means war");
+    }
+
+    #[test]
+    fn slow_drops_do_not_anger() {
+        let c = ctx();
+        let mut p = Pet::new(500.0, 860.0, 3, 10.0, 0.0, 11);
+        for i in 0..3 {
+            p.pick_up();
+            p.drop_down(1.0 + i as f32 * 30.0);
+            run(&mut p, &c, 0.2);
+        }
+        assert_ne!(p.state, State::Chase);
+    }
+
+    #[test]
+    fn chases_along_ground_and_only_catches_low_cursor() {
+        let mut p = Pet::new(100.0, 860.0, 3, 10.0, 0.0, 7);
+        p.state = State::Chase;
+        let high = Ctx { cursor: (900, 100), ..ctx() };
+        let out = run(&mut p, &high, 5.0);
+        assert!(!out.contains(&Out::Caught), "cursor near the top is out of reach");
+        assert_eq!(p.y, p.ground(high.area));
+        let low = Ctx { cursor: (900, 1000), ..ctx() };
+        p.state = State::Chase;
+        p.t = 0.0;
+        let out = run(&mut p, &low, 5.0);
+        assert!(out.contains(&Out::Caught));
     }
 
     #[test]

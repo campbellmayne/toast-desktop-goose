@@ -18,7 +18,7 @@ use windows_sys::Win32::UI::Input::KeyboardAndMouse::{ReleaseCapture, SetCapture
 use windows_sys::Win32::UI::Shell::*;
 use windows_sys::Win32::UI::WindowsAndMessaging::*;
 
-use crate::garden::{self, GH, GW, PLANT_ZONE};
+use crate::garden::{self, GH, GW, LABEL_BOTTOM, LABEL_TOP};
 use crate::gfx::Canvas;
 use crate::pet::{Ctx, Out, Pet, State, CH, CW};
 use crate::pomodoro::{Event, Phase, Pomodoro};
@@ -183,7 +183,7 @@ enum Drag {
     Goose { ox: f32, oy: f32 },
     GardenPress { sx: i32, sy: i32, ox: i32, oy: i32 },
     Garden { ox: i32, oy: i32 },
-    Tomato { golden: bool },
+    Tomato { golden: bool, sx: i32, sy: i32 },
 }
 
 struct App {
@@ -324,9 +324,9 @@ impl App {
         let (gw, gh) = self.garden.size();
         let (l, t, r, b) = self.area;
         if self.save.garden_x == i32::MIN {
-            (r - gw - 24, b - gh)
+            (r - gw - 24, (b - gh).max(t))
         } else {
-            (self.save.garden_x.clamp(l - gw / 2, r - gw / 2), self.save.garden_y.clamp(t, b - gh / 2))
+            (self.save.garden_x.clamp(l - gw / 2, r - gw / 2), (b - gh).max(t))
         }
     }
 
@@ -522,18 +522,28 @@ impl App {
 
     fn garden_down(&mut self, ly: i32) {
         let (cx, cy) = cursor();
-        if ly < PLANT_ZONE && self.save.tomatoes + self.save.golden > 0 {
+        // the timer label always moves the pot / toggles the timer; anywhere else grabs a tomato
+        let on_label = (LABEL_TOP..LABEL_BOTTOM).contains(&ly);
+        if !on_label && self.save.tomatoes + self.save.golden > 0 {
             let golden = self.save.tomatoes == 0;
             self.tomato.canvas.clear();
             self.tomato.canvas.blit(if golden { crate::atlas::GOLDEN } else { crate::atlas::TOMATO }, 0, 0, false);
             self.tomato.show(true);
-            self.drag = Drag::Tomato { golden };
+            self.drag = Drag::Tomato { golden, sx: cx, sy: cy };
         } else {
             let (gx, gy) = self.garden_pos();
             self.drag = Drag::GardenPress { sx: cx, sy: cy, ox: cx - gx, oy: cy - gy };
         }
         unsafe { SetCapture(self.garden.hwnd) };
         self.tick();
+    }
+
+    fn toggle_timer(&mut self) {
+        match (self.pomo.phase, self.pomo.running) {
+            (Phase::Idle, _) => self.pomo.start_focus(),
+            (_, true) => self.pomo.pause(),
+            (_, false) => self.pomo.resume(),
+        }
     }
 
     fn mouse_move(&mut self) {
@@ -548,7 +558,7 @@ impl App {
             }
             Drag::Garden { ox, oy } => {
                 self.save.garden_x = cx - ox;
-                self.save.garden_y = cy - oy;
+                self.save.garden_y = cy - oy; // ignored: the pot always sits on the taskbar
                 let (gx, gy) = self.garden_pos();
                 self.garden.present(gx, gy);
             }
@@ -566,18 +576,18 @@ impl App {
                 self.handle(outs);
             }
             Drag::Goose { .. } => {
-                let outs = self.pet.drop_down();
+                let outs = self.pet.drop_down(self.clock);
                 self.handle(outs);
             }
-            Drag::GardenPress { .. } => match (self.pomo.phase, self.pomo.running) {
-                (Phase::Idle, _) => self.pomo.start_focus(),
-                (_, true) => self.pomo.pause(),
-                (_, false) => self.pomo.resume(),
-            },
+            Drag::GardenPress { .. } => self.toggle_timer(),
             Drag::Garden { .. } => self.write_save(),
-            Drag::Tomato { golden } => {
+            Drag::Tomato { golden, sx, sy } => {
                 self.tomato.show(false);
                 let (cx, cy) = cursor();
+                if (cx - sx).abs() + (cy - sy).abs() <= 6 {
+                    // just a click on the pot
+                    self.toggle_timer();
+                }
                 let (l, t, r, b) = self.pet.hit_rect();
                 let fed = cx >= l && cx < r && cy >= t && cy < b && !matches!(self.pet.state, State::Eat { .. });
                 if fed {
@@ -691,7 +701,7 @@ impl App {
                 self.pet.x = (cx - w / 2) as f32;
                 self.pet.y = (cy - h / 2) as f32;
                 self.save.hidden = false;
-                let outs = self.pet.drop_down();
+                let outs = self.pet.drop_down(-100.0);
                 self.handle(outs);
             }
             ID_HIDE => self.save.hidden = !self.save.hidden,
@@ -921,7 +931,7 @@ pub fn run() {
             if existing.is_none() {
                 a.balloon(
                     "Toast has arrived!",
-                    "Click his pot to start a focus session. Each one grows a tomato. Drag tomatoes onto Toast to feed him. Right-click for more.",
+                    "Click his pot to start a focus session. Each one grows a tomato. Drag a tomato from the pot onto Toast to feed him. Right-click for more.",
                 );
             }
             a.tick();

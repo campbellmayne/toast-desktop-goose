@@ -6,8 +6,9 @@ use crate::pomodoro::{Phase, Pomodoro};
 
 pub const GW: i32 = 40;
 pub const GH: i32 = 59;
-/// Logical y below which a click grabs a tomato (the plant), above is the pot/label.
-pub const PLANT_ZONE: i32 = 27;
+/// Rows of the timer label (logical pixels). Pressing here moves the pot / toggles the timer.
+pub const LABEL_TOP: i32 = 40;
+pub const LABEL_BOTTOM: i32 = 49;
 
 /// Plant growth stage 0..=5 for the current timer state.
 pub fn stage(p: &Pomodoro, harvested: bool) -> usize {
