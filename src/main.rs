@@ -1,7 +1,9 @@
 //! Toast: a pixel-art desktop goose who grows tomatoes with your pomodoro sessions.
 #![cfg_attr(not(test), windows_subsystem = "windows")]
+#![cfg_attr(not(any(windows, target_os = "macos")), allow(dead_code))]
 
 mod atlas;
+mod game;
 mod garden;
 mod gfx;
 mod pet;
@@ -9,14 +11,21 @@ mod pomodoro;
 mod save;
 
 #[cfg(windows)]
-mod app;
+mod win;
+#[cfg(target_os = "macos")]
+mod mac;
 
 #[cfg(windows)]
 fn main() {
-    app::run();
+    win::run();
 }
 
-#[cfg(not(windows))]
+#[cfg(target_os = "macos")]
 fn main() {
-    eprintln!("Toast lives on Windows. Build with --target x86_64-pc-windows-gnu (or on Windows).");
+    mac::run();
+}
+
+#[cfg(not(any(windows, target_os = "macos")))]
+fn main() {
+    eprintln!("Toast lives on Windows and macOS.");
 }

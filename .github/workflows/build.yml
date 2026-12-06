@@ -65,3 +65,40 @@ jobs:
           name: Toast v${{ env.VERSION }}
           body_path: installer/RELEASE_NOTES.md
           files: installer/ToastSetup.exe
+
+  macos:
+    needs: windows
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+      - name: Test
+        run: cargo test --locked
+      - name: Build Toast.app and Toast.dmg
+        run: ./macos/bundle.sh
+      - name: Smoke test (starts, stays alive, low memory)
+        run: |
+          ./dist/Toast.app/Contents/MacOS/toast &
+          PID=$!
+          sleep 8
+          if ! kill -0 $PID 2>/dev/null; then echo "Toast exited early"; exit 1; fi
+          RSS_KB=$(ps -o rss= -p $PID | tr -d ' ')
+          echo "Resident memory: $((RSS_KB / 1024)) MB"
+          kill $PID
+          if [ "$RSS_KB" -gt 81920 ]; then echo "Toast uses too much memory"; exit 1; fi
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Toast-mac
+          path: dist/Toast.dmg
+      - name: Version
+        run: echo "VERSION=$(grep -m1 '^version' Cargo.toml | cut -d'"' -f2)" >> $GITHUB_ENV
+      - name: Release
+        if: github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/tags/v')
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: v${{ env.VERSION }}
+          target_commitish: ${{ github.sha }}
+          name: Toast v${{ env.VERSION }}
+          body_path: installer/RELEASE_NOTES.md
+          files: dist/Toast.dmg

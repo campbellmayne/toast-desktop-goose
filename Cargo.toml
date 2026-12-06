@@ -1,6 +1,6 @@
 [package]
 name = "toast"
-version = "1.1.0"
+version = "1.2.0"
 edition = "2021"
 description = "Toast, a pixel-art desktop goose who grows tomatoes with your pomodoro sessions"
 license = "MIT"
@@ -26,3 +26,11 @@ lto = true
 codegen-units = 1
 panic = "abort"
 strip = true
+
+[target.'cfg(target_os = "macos")'.dependencies]
+objc2 = "0.6"
+objc2-foundation = { version = "0.3", features = ["NSString", "NSData", "NSDate", "NSTimer", "NSGeometry", "NSRunLoop", "NSThread", "block2"] }
+objc2-app-kit = { version = "0.3", features = ["NSApplication", "NSWindow", "NSPanel", "NSView", "NSScreen", "NSStatusBar", "NSStatusItem", "NSStatusBarButton", "NSButton", "NSControl", "NSResponder", "NSMenu", "NSMenuItem", "NSEvent", "NSColor", "NSGraphics", "NSImage", "NSImageRep", "NSBitmapImageRep", "NSSound", "NSRunningApplication", "NSCell", "NSButtonCell", "NSActionCell", "objc2-quartz-core"] }
+objc2-quartz-core = { version = "0.3", features = ["CALayer"] }
+block2 = "0.6"
+libc = "0.2"

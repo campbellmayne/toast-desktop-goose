@@ -94,6 +94,7 @@ impl Canvas {
     }
 
     /// Nearest-neighbour upscale into a premultiplied BGRA buffer (Windows DIB layout).
+    #[cfg_attr(target_os = "macos", allow(dead_code))]
     pub fn scale_into(&self, scale: i32, out: &mut [u32]) {
         let ow = (self.w * scale) as usize;
         for y in 0..self.h {
