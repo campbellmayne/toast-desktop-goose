@@ -1,0 +1,62 @@
+name: build
+
+on:
+  push:
+    branches: [main]
+    tags: ["v*"]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  windows:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+      - name: Test
+        run: cargo test --locked
+      - name: Build
+        run: cargo build --release --locked
+      - name: Size check (Toast must stay tiny)
+        shell: pwsh
+        run: |
+          $size = (Get-Item target\release\toast.exe).Length
+          Write-Host "toast.exe is $([math]::Round($size/1KB)) KB"
+          if ($size -gt 2MB) { throw "toast.exe grew past 2 MB" }
+      - name: Smoke test (starts, stays alive, low memory)
+        shell: pwsh
+        run: |
+          $p = Start-Process target\release\toast.exe -PassThru
+          Start-Sleep -Seconds 8
+          $p.Refresh()
+          if ($p.HasExited) { throw "toast.exe exited early with code $($p.ExitCode)" }
+          $ws = [math]::Round($p.WorkingSet64 / 1MB, 1)
+          $priv = [math]::Round($p.PrivateMemorySize64 / 1MB, 1)
+          Write-Host "Working set: $ws MB, private: $priv MB"
+          Stop-Process -Id $p.Id -Force
+          if ($priv -gt 40) { throw "Toast uses too much memory ($priv MB)" }
+      - name: Installer
+        shell: pwsh
+        run: |
+          if (-not (Get-Command makensis -ErrorAction SilentlyContinue)) {
+            choco install nsis -y --no-progress
+            $env:PATH += ";C:\Program Files (x86)\NSIS"
+          }
+          $ver = (Select-String -Path Cargo.toml -Pattern '^version = "(.*)"').Matches[0].Groups[1].Value
+          makensis /V2 "/DVERSION=$ver" "/DEXE=..\target\release\toast.exe" installer\toast.nsi
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ToastSetup
+          path: |
+            installer/ToastSetup.exe
+            target/release/toast.exe
+      - name: Release
+        if: startsWith(github.ref, 'refs/tags/v')
+        uses: softprops/action-gh-release@v2
+        with:
+          files: installer/ToastSetup.exe
+          generate_release_notes: true
