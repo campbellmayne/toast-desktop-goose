@@ -4,6 +4,13 @@
 
 **macOS 11+ (Apple silicon and Intel):** download `Toast.dmg`, open it and drag Toast into Applications. The first time, **right-click Toast.app → Open → Open**, because it isn't notarised by Apple. If macOS still blocks it, go to System Settings → Privacy & Security and click **Open Anyway**.
 
+**New in 1.3**
+- Discreet mode (right-click → Discreet mode): Toast stays behind your windows and pokes his head up from behind the taskbar now and then, including when a session ends or he's hungry. On Windows a small timer pill stays in view; click it to start or pause, and drag it anywhere.
+- More to unlock: wizard hat, viking helmet and halo, four feather colours and three pots (Wardrobe → Hats / Feathers / Pot).
+- Daily goal and streak: reach your goal for a bonus golden tomato.
+- Friendship levels: feeding, petting and focusing together builds your bond, and good friends are more patient, keep you company and find more treasures.
+- Toast's treasures: he sometimes brings you something after a session. Find all 16 for golden goose feathers.
+
 **New in 1.2**
 - Toast runs on macOS. He walks along the top of the Dock, and the timer shows in the menu bar (🍅 24:59).
 

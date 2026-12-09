@@ -2,7 +2,7 @@
 
 use crate::atlas::{self, *};
 use crate::gfx::{Canvas, Spr};
-use crate::save::Hat;
+use crate::save::{Hat, Plumage, BOND_BUDDY, BOND_SOULMATE};
 
 /// Goose window canvas size (logical pixels) and where the 40x40 goose frame sits in it.
 pub const CW: i32 = 64;
@@ -29,6 +29,8 @@ pub enum State {
     Fall { vx: f32 },
     /// waddling to the garden to help himself to a tomato
     GoEat,
+    /// discreet mode: head poking up over the windows, looking around
+    Peek { dur: f32 },
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -36,6 +38,8 @@ pub enum Bubble {
     Honk,
     Hungry,
     Zzz,
+    /// found a trinket for you
+    Gift,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -58,6 +62,10 @@ pub struct Ctx {
     pub focus: bool,
     pub night: bool,
     pub tomatoes: u32,
+    /// discreet mode: no grumpy chasing, he keeps out of your way
+    pub discreet: bool,
+    /// friendship level (index into save::BOND_LEVELS)
+    pub bond: usize,
 }
 
 pub struct Pet {
@@ -191,7 +199,7 @@ impl Pet {
 
     fn choose(&mut self, ctx: &Ctx, out: &mut Vec<Out>) {
         let r = self.rand();
-        if !ctx.focus && self.annoy >= 70.0 {
+        if !ctx.focus && !ctx.discreet && self.annoy >= 70.0 {
             self.say(Bubble::Honk, 1.2);
             out.push(Out::Honk { angry: true });
             self.set(State::Chase);
@@ -210,6 +218,14 @@ impl Pet {
         let s = self.scale as f32;
         if ctx.focus {
             // Toast respects your focus: mostly sits quietly nearby
+            if ctx.bond >= BOND_BUDDY && r < 0.15 {
+                // a good friend keeps you company by the pot
+                let (gl, _, _, _) = ctx.garden;
+                let x = gl as f32 - (CW - 8) as f32 * s + self.range(-20.0, 0.0) * s;
+                let (tx, ty) = self.clamp_xy(x, 0.0, ctx.area);
+                self.set(State::Walk { tx, ty });
+                return;
+            }
             let st = if r < 0.55 {
                 State::Sit { dur: self.range(10.0, 25.0) }
             } else if r < 0.8 {
@@ -277,7 +293,14 @@ impl Pet {
         // needs: fully hungry in roughly 4 hours, slower while asleep
         self.hunger = (self.hunger + dt * 100.0 / (4.0 * 3600.0) * if sleeping { 0.5 } else { 1.0 }).min(100.0);
         if self.hunger > 60.0 {
-            self.annoy += (self.hunger - 60.0) / 20.0 / 60.0 * dt;
+            let patience = if ctx.bond >= BOND_SOULMATE {
+                0.5
+            } else if ctx.bond >= BOND_BUDDY {
+                0.7
+            } else {
+                1.0
+            };
+            self.annoy += (self.hunger - 60.0) / 20.0 / 60.0 * dt * patience;
         } else {
             self.annoy -= 0.5 / 60.0 * dt;
         }
@@ -359,6 +382,16 @@ impl Pet {
                 }
             }
             State::Held => {}
+            State::Peek { dur } => {
+                // look towards the cursor
+                let mid = self.x + (CW * self.scale) as f32 / 2.0;
+                if (ctx.cursor.0 as f32 - mid).abs() > 20.0 * s {
+                    self.right = ctx.cursor.0 as f32 > mid;
+                }
+                if self.t >= dur {
+                    self.set(State::Idle { dur: 2.0 });
+                }
+            }
             State::Fall { vx } => {
                 // gentle flapping descent with a little sideways drift
                 let ground = self.ground(ctx.area);
@@ -432,6 +465,20 @@ impl Pet {
         }
     }
 
+    /// Discreet mode: stop and poke his head up for `dur` seconds. False if he's busy.
+    pub fn peek(&mut self, dur: f32) -> bool {
+        if matches!(self.state, State::Held | State::Fall { .. } | State::Eat { .. } | State::Chase | State::GoEat) {
+            return false;
+        }
+        self.set(State::Peek { dur });
+        true
+    }
+
+    /// Show a thought bubble for a while.
+    pub fn show(&mut self, b: Bubble, secs: f32) {
+        self.say(b, secs);
+    }
+
     pub fn pick_up(&mut self) {
         self.set(State::Held);
     }
@@ -468,7 +515,7 @@ impl Pet {
     /// Seconds until the next update is worth doing (lets the app sleep longer when calm).
     pub fn tick_hint(&self) -> u32 {
         match self.state {
-            State::Walk { .. } | State::Chase | State::GoEat | State::Held | State::Fall { .. } | State::Happy { .. } => 33,
+            State::Walk { .. } | State::Chase | State::GoEat | State::Held | State::Fall { .. } | State::Happy { .. } | State::Peek { .. } => 33,
             State::Honk { .. } | State::Eat { .. } => 60,
             State::Sleep { .. } => 250,
             _ => 100,
@@ -479,7 +526,7 @@ impl Pet {
         let a = self.anim;
         let pick = |fr: &[Spr], per: f32| fr[((a / per) as usize) % fr.len()];
         match self.state {
-            State::Idle { .. } | State::Sit { .. } => {
+            State::Idle { .. } | State::Sit { .. } | State::Peek { .. } => {
                 let blink = (a % 3.7) < 0.15;
                 if matches!(self.state, State::Sit { .. }) {
                     SIT[blink as usize]
@@ -501,12 +548,12 @@ impl Pet {
     }
 
     /// Draw Toast (and his hat, bubbles, hearts...) into a CW x CH canvas.
-    pub fn draw(&self, c: &mut Canvas, hat: Hat) {
+    pub fn draw(&self, c: &mut Canvas, hat: Hat, plumage: Plumage) {
         c.clear();
         let f = self.frame();
         let flip = !self.right;
         let dir = if self.right { 1 } else { -1 };
-        c.blit(f, GX, GY, flip);
+        c.blit_pal(f, GX, GY, flip, &plumage_palette(plumage));
         let hx = GX + if flip { 39 - f.ax as i32 } else { f.ax as i32 };
         let hy = GY + f.ay as i32;
 
@@ -555,12 +602,31 @@ impl Pet {
                 Bubble::Honk => BUBBLE_HONK,
                 Bubble::Hungry => BUBBLE_HUNGRY,
                 Bubble::Zzz => BUBBLE_ZZZ,
+                Bubble::Gift => BUBBLE_GIFT,
             };
             let w = s.w as i32;
             let x = if self.right { hx - 2 } else { hx - w + 2 };
             c.blit(s, x.clamp(0, CW - w), (top - s.h as i32 - 1).max(0), false);
         }
     }
+}
+
+/// The atlas palette with Toast's feathers recoloured.
+pub fn plumage_palette(p: Plumage) -> [u32; PALETTE_LEN] {
+    let mut pal = atlas::PALETTE;
+    // indices: 2 = white feathers, 3 = grey shade, 4 = wing lines, 7 = eye
+    let (w, g, d, eye) = match p {
+        Plumage::Classic => return pal,
+        Plumage::Greylag => (0xFFBAB4AA, 0xFF968E86, 0xFF706862, 0xFF141218),
+        Plumage::Toasted => (0xFFE2B270, 0xFFC48C50, 0xFF9C6434, 0xFF141218),
+        Plumage::Midnight => (0xFF545870, 0xFF3E4258, 0xFF2E3042, 0xFFFCD640),
+        Plumage::Golden => (0xFFFCDE6E, 0xFFE8B83C, 0xFFC4921E, 0xFF141218),
+    };
+    pal[2] = w;
+    pal[3] = g;
+    pal[4] = d;
+    pal[7] = eye;
+    pal
 }
 
 pub fn hat_sprite(h: Hat) -> Option<Spr> {
@@ -572,6 +638,9 @@ pub fn hat_sprite(h: Hat) -> Option<Spr> {
         Hat::Chef => HAT_CHEF,
         Hat::TopHat => HAT_TOPHAT,
         Hat::Crown => HAT_CROWN,
+        Hat::Wizard => HAT_WIZARD,
+        Hat::Viking => HAT_VIKING,
+        Hat::Halo => HAT_HALO,
     })
 }
 
@@ -587,6 +656,8 @@ mod tests {
             focus: false,
             night: false,
             tomatoes: 0,
+            discreet: false,
+            bond: 0,
         }
     }
 
@@ -691,6 +762,7 @@ mod tests {
             State::Held,
             State::GoEat,
             State::Fall { vx: 3.0 },
+            State::Peek { dur: 1.0 },
         ];
         for (i, s) in states.iter().enumerate() {
             for right in [true, false] {
@@ -700,7 +772,7 @@ mod tests {
                 p.hearts = 1.0;
                 p.bubble = Some((Bubble::Honk, 1.0));
                 p.anim = i as f32 * 0.37;
-                p.draw(&mut c, Hat::Crown);
+                p.draw(&mut c, crate::save::HATS[i % crate::save::HATS.len()], crate::save::PLUMAGES[i % 5]);
                 assert!(c.px.iter().any(|&x| x != 0));
             }
         }
@@ -770,6 +842,48 @@ mod tests {
         p.t = 0.0;
         let out = run(&mut p, &low, 5.0);
         assert!(out.contains(&Out::Caught));
+    }
+
+    #[test]
+    fn discreet_goose_does_not_chase_on_his_own() {
+        let mut p = Pet::new(100.0, 800.0, 3, 95.0, 95.0, 9);
+        let c = Ctx { discreet: true, ..ctx() };
+        for _ in 0..4000 {
+            p.update(0.1, &c);
+            assert_ne!(p.state, State::Chase);
+        }
+    }
+
+    #[test]
+    fn peeks_then_goes_back_to_normal() {
+        let mut p = Pet::new(100.0, 800.0, 3, 10.0, 0.0, 9);
+        assert!(p.peek(3.0));
+        let c = Ctx { cursor: (0, 500), ..ctx() };
+        p.update(0.1, &c);
+        assert!(!p.right, "looks towards the cursor");
+        run(&mut p, &c, 3.5);
+        assert!(!matches!(p.state, State::Peek { .. }));
+        p.pick_up();
+        assert!(!p.peek(3.0), "can't peek while held");
+    }
+
+    #[test]
+    fn good_friends_are_more_patient() {
+        let mut a = Pet::new(100.0, 800.0, 3, 90.0, 0.0, 9);
+        let mut b = Pet::new(100.0, 800.0, 3, 90.0, 0.0, 9);
+        let c = Ctx { focus: true, ..ctx() };
+        let friend = Ctx { bond: BOND_SOULMATE, ..c };
+        run(&mut a, &c, 60.0);
+        run(&mut b, &friend, 60.0);
+        assert!(b.annoy < a.annoy * 0.6, "{} vs {}", b.annoy, a.annoy);
+    }
+
+    #[test]
+    fn plumage_recolours_feathers_only() {
+        let pal = plumage_palette(Plumage::Toasted);
+        assert_ne!(pal[2], atlas::PALETTE[2]);
+        assert_eq!(pal[5], atlas::PALETTE[5], "beak stays orange");
+        assert_eq!(plumage_palette(Plumage::Classic), atlas::PALETTE);
     }
 
     #[test]

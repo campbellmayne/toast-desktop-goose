@@ -377,6 +377,16 @@ def bubble(text, fg="K"):
     return c
 
 
+def bubble_gift():
+    """Speech bubble with a little wrapped present: Toast found something."""
+    c = bubble("??")
+    c.rect(4, 2, c.w - 5, 8, "C")
+    c.stamp(["HHVHH", "HHVHH", "VVVVV", "HHVHH", "HHVHH"], (c.w - 5) // 2, 3)
+    c.stamp(["V.V"], (c.w - 5) // 2 + 1, 2)
+    c.outline()
+    return c
+
+
 # ---------------------------------------------------------------- hats
 def hat(kind):
     c = Canvas(14, 12)
@@ -410,7 +420,24 @@ def hat(kind):
         c.ellipse(4, 4.5, 3.2, 3.2, "W"); c.ellipse(10, 4.5, 3.2, 3.2, "W"); c.ellipse(7, 3, 3.5, 3, "W")
         c.rect(2, 6, 11, 11, "W")
         c.line(2, 9, 11, 9, "G")
+    elif kind == "WIZARD":
+        c.poly([(9, 0.5), (3, 10.5), (12, 10.5)], "b")
+        c.poly([(9, 1.5), (4.5, 9.5), (10, 9.5)], "B")
+        c.rect(0, 10, 13, 11, "b")
+        c.set(7, 4, "Y"); c.set(6, 7, "Y"); c.set(9, 8, "A"); c.set(9, 1, "Y")
+    elif kind == "VIKING":
+        c.ellipse(7, 11, 5.5, 5.5, "G")
+        c.ellipse(6.5, 10, 3.8, 3.8, "A", shade=lambda x, y: None if y < 8 else "G")
+        c.rect(1, 10, 12, 11, "y")
+        c.stamp(["C.", "CC", ".C", ".C"], 0, 4)
+        c.stamp([".C", "CC", "C.", "C."], 12, 4)
+    elif kind == "HALO":
+        c.ellipse(7, 4, 6, 2.4, "Y")
+        c.ellipse(7, 4, 3.8, 1.1, ".")
+        c.set(3, 3, "A")
     c.outline()
+    if kind == "HALO":
+        c.rect(4, 3, 10, 4, ".")  # see-through middle
     return c
 
 
@@ -432,7 +459,8 @@ def build():
     sprites.append(("BUBBLE_HONK", bubble("HONK!"), (0, 0)))
     sprites.append(("BUBBLE_HUNGRY", bubble("?"), (0, 0)))
     sprites.append(("BUBBLE_ZZZ", bubble("ZZZ", "Z"), (0, 0)))
-    for h in ("PARTY", "FLOWER", "BEANIE", "CHEF", "TOPHAT", "CROWN"):
+    sprites.append(("BUBBLE_GIFT", bubble_gift(), (0, 0)))
+    for h in ("PARTY", "FLOWER", "BEANIE", "CHEF", "TOPHAT", "CROWN", "WIZARD", "VIKING", "HALO"):
         sprites.append((f"HAT_{h}", hat(h), (0, 0)))
     names = {"0": "D0", "1": "D1", "2": "D2", "3": "D3", "4": "D4", "5": "D5", "6": "D6",
              "7": "D7", "8": "D8", "9": "D9", ":": "COLON", "x": "TIMES", "+": "PLUS"}
@@ -463,7 +491,7 @@ def build():
            f"pub const ATLAS_W: usize = {aw};", f"pub const ATLAS_H: usize = {ah};",
            'pub static ATLAS: &[u8] = include_bytes!("../assets/atlas.bin");',
            f"pub const FRAME_W: i32 = {FW};", f"pub const FRAME_H: i32 = {FH};", "",
-           "/// 0xAARRGGBB", f"pub static PALETTE: [u32; {len(PAL)}] = ["]
+           f"pub const PALETTE_LEN: usize = {len(PAL)};", "/// 0xAARRGGBB", "pub static PALETTE: [u32; PALETTE_LEN] = ["]
     for k, (r, g, b, a) in PAL:
         out.append(f"    0x{a:02X}{r:02X}{g:02X}{b:02X}, // {k}")
     out.append("];\n")

@@ -8,8 +8,9 @@ pub static ATLAS: &[u8] = include_bytes!("../assets/atlas.bin");
 pub const FRAME_W: i32 = 40;
 pub const FRAME_H: i32 = 40;
 
+pub const PALETTE_LEN: usize = 28;
 /// 0xAARRGGBB
-pub static PALETTE: [u32; 28] = [
+pub static PALETTE: [u32; PALETTE_LEN] = [
     0x00000000, // .
     0xFF2B2634, // K
     0xFFFAF7F0, // W
@@ -79,25 +80,29 @@ pub const SWEAT: Spr = Spr { x: 211, y: 160, w: 6, h: 8, ax: 0, ay: 0 };
 pub const BUBBLE_HONK: Spr = Spr { x: 217, y: 160, w: 26, h: 13, ax: 0, ay: 0 };
 pub const BUBBLE_HUNGRY: Spr = Spr { x: 0, y: 200, w: 14, h: 13, ax: 0, ay: 0 };
 pub const BUBBLE_ZZZ: Spr = Spr { x: 14, y: 200, w: 19, h: 13, ax: 0, ay: 0 };
-pub const HAT_PARTY: Spr = Spr { x: 33, y: 200, w: 14, h: 12, ax: 0, ay: 0 };
-pub const HAT_FLOWER: Spr = Spr { x: 47, y: 200, w: 14, h: 12, ax: 0, ay: 0 };
-pub const HAT_BEANIE: Spr = Spr { x: 61, y: 200, w: 14, h: 12, ax: 0, ay: 0 };
-pub const HAT_CHEF: Spr = Spr { x: 75, y: 200, w: 14, h: 12, ax: 0, ay: 0 };
-pub const HAT_TOPHAT: Spr = Spr { x: 89, y: 200, w: 14, h: 12, ax: 0, ay: 0 };
-pub const HAT_CROWN: Spr = Spr { x: 103, y: 200, w: 14, h: 12, ax: 0, ay: 0 };
-pub const GLYPH_D0: Spr = Spr { x: 117, y: 200, w: 3, h: 5, ax: 0, ay: 0 };
-pub const GLYPH_D1: Spr = Spr { x: 120, y: 200, w: 3, h: 5, ax: 0, ay: 0 };
-pub const GLYPH_D2: Spr = Spr { x: 123, y: 200, w: 3, h: 5, ax: 0, ay: 0 };
-pub const GLYPH_D3: Spr = Spr { x: 126, y: 200, w: 3, h: 5, ax: 0, ay: 0 };
-pub const GLYPH_D4: Spr = Spr { x: 129, y: 200, w: 3, h: 5, ax: 0, ay: 0 };
-pub const GLYPH_D5: Spr = Spr { x: 132, y: 200, w: 3, h: 5, ax: 0, ay: 0 };
-pub const GLYPH_D6: Spr = Spr { x: 135, y: 200, w: 3, h: 5, ax: 0, ay: 0 };
-pub const GLYPH_D7: Spr = Spr { x: 138, y: 200, w: 3, h: 5, ax: 0, ay: 0 };
-pub const GLYPH_D8: Spr = Spr { x: 141, y: 200, w: 3, h: 5, ax: 0, ay: 0 };
-pub const GLYPH_D9: Spr = Spr { x: 144, y: 200, w: 3, h: 5, ax: 0, ay: 0 };
-pub const GLYPH_COLON: Spr = Spr { x: 147, y: 200, w: 1, h: 5, ax: 0, ay: 0 };
-pub const GLYPH_TIMES: Spr = Spr { x: 148, y: 200, w: 3, h: 5, ax: 0, ay: 0 };
-pub const GLYPH_PLUS: Spr = Spr { x: 151, y: 200, w: 3, h: 5, ax: 0, ay: 0 };
+pub const BUBBLE_GIFT: Spr = Spr { x: 33, y: 200, w: 15, h: 13, ax: 0, ay: 0 };
+pub const HAT_PARTY: Spr = Spr { x: 48, y: 200, w: 14, h: 12, ax: 0, ay: 0 };
+pub const HAT_FLOWER: Spr = Spr { x: 62, y: 200, w: 14, h: 12, ax: 0, ay: 0 };
+pub const HAT_BEANIE: Spr = Spr { x: 76, y: 200, w: 14, h: 12, ax: 0, ay: 0 };
+pub const HAT_CHEF: Spr = Spr { x: 90, y: 200, w: 14, h: 12, ax: 0, ay: 0 };
+pub const HAT_TOPHAT: Spr = Spr { x: 104, y: 200, w: 14, h: 12, ax: 0, ay: 0 };
+pub const HAT_CROWN: Spr = Spr { x: 118, y: 200, w: 14, h: 12, ax: 0, ay: 0 };
+pub const HAT_WIZARD: Spr = Spr { x: 132, y: 200, w: 14, h: 12, ax: 0, ay: 0 };
+pub const HAT_VIKING: Spr = Spr { x: 146, y: 200, w: 14, h: 12, ax: 0, ay: 0 };
+pub const HAT_HALO: Spr = Spr { x: 160, y: 200, w: 14, h: 12, ax: 0, ay: 0 };
+pub const GLYPH_D0: Spr = Spr { x: 174, y: 200, w: 3, h: 5, ax: 0, ay: 0 };
+pub const GLYPH_D1: Spr = Spr { x: 177, y: 200, w: 3, h: 5, ax: 0, ay: 0 };
+pub const GLYPH_D2: Spr = Spr { x: 180, y: 200, w: 3, h: 5, ax: 0, ay: 0 };
+pub const GLYPH_D3: Spr = Spr { x: 183, y: 200, w: 3, h: 5, ax: 0, ay: 0 };
+pub const GLYPH_D4: Spr = Spr { x: 186, y: 200, w: 3, h: 5, ax: 0, ay: 0 };
+pub const GLYPH_D5: Spr = Spr { x: 189, y: 200, w: 3, h: 5, ax: 0, ay: 0 };
+pub const GLYPH_D6: Spr = Spr { x: 192, y: 200, w: 3, h: 5, ax: 0, ay: 0 };
+pub const GLYPH_D7: Spr = Spr { x: 195, y: 200, w: 3, h: 5, ax: 0, ay: 0 };
+pub const GLYPH_D8: Spr = Spr { x: 198, y: 200, w: 3, h: 5, ax: 0, ay: 0 };
+pub const GLYPH_D9: Spr = Spr { x: 201, y: 200, w: 3, h: 5, ax: 0, ay: 0 };
+pub const GLYPH_COLON: Spr = Spr { x: 204, y: 200, w: 1, h: 5, ax: 0, ay: 0 };
+pub const GLYPH_TIMES: Spr = Spr { x: 205, y: 200, w: 3, h: 5, ax: 0, ay: 0 };
+pub const GLYPH_PLUS: Spr = Spr { x: 208, y: 200, w: 3, h: 5, ax: 0, ay: 0 };
 
 pub const IDLE: &[Spr] = &[IDLE_0, IDLE_1, IDLE_2];
 pub const WALK: &[Spr] = &[WALK_0, WALK_1, WALK_2, WALK_3];

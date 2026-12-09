@@ -22,6 +22,21 @@ use crate::save::Save;
 
 const LAUNCH_AGENT: &str = "com.toast.desktopgoose";
 
+/// NSStatusWindowLevel: above the Dock and every app window.
+const LEVEL_ON_TOP: isize = 25;
+/// kCGDesktopIconWindowLevelKey
+const DESKTOP_ICON_LEVEL_KEY: i32 = 18;
+
+#[link(name = "CoreGraphics", kind = "framework")]
+extern "C" {
+    fn CGWindowLevelForKey(key: i32) -> i32;
+}
+
+/// Just above the desktop icons: behind every app window (discreet mode).
+fn level_behind() -> isize {
+    unsafe { CGWindowLevelForKey(DESKTOP_ICON_LEVEL_KEY) as isize + 1 }
+}
+
 struct Mac {
     start: Instant,
     mtm: MainThreadMarker,
@@ -284,6 +299,7 @@ struct Sprite {
     last: Vec<u32>,
     pos: (i32, i32),
     visible: bool,
+    on_top: Option<bool>,
 }
 
 impl Sprite {
@@ -300,7 +316,7 @@ impl Sprite {
         panel.setOpaque(false);
         panel.setBackgroundColor(Some(&NSColor::clearColor()));
         panel.setHasShadow(false);
-        panel.setLevel(25); // NSStatusWindowLevel: above the Dock
+        panel.setLevel(LEVEL_ON_TOP);
         panel.setFloatingPanel(true);
         panel.setHidesOnDeactivate(false);
         panel.setCollectionBehavior(
@@ -318,7 +334,7 @@ impl Sprite {
             unsafe { layer.setMagnificationFilter(objc2_quartz_core::kCAFilterNearest) };
         }
         panel.setContentView(Some(&view));
-        Sprite { panel, view, w, h, scale: 0, last: vec![1; (w * h) as usize], pos: (i32::MIN, i32::MIN), visible: false }
+        Sprite { panel, view, w, h, scale: 0, last: vec![1; (w * h) as usize], pos: (i32::MIN, i32::MIN), visible: false, on_top: None }
     }
 
     fn present(&mut self, s: &Surface, scale: i32, screen_h: f64) {
@@ -332,6 +348,11 @@ impl Sprite {
         }
         if !s.visible {
             return;
+        }
+        if self.on_top != Some(s.on_top) {
+            self.on_top = Some(s.on_top);
+            self.panel.setLevel(if s.on_top { LEVEL_ON_TOP } else { level_behind() });
+            self.panel.orderFrontRegardless();
         }
         let (pw, ph) = ((self.w * scale) as f64, (self.h * scale) as f64);
         if scale != self.scale || self.pos != (s.x, s.y) {
