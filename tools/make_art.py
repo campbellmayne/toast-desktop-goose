@@ -388,28 +388,36 @@ def bubble_gift():
 
 
 # ---------------------------------------------------------------- toys
-def ball(frame, a="R", b="C", c="B"):
-    """Beach ball, two rotation frames."""
+def pig(frame):
+    """Little pink pig toy, two trotting frames."""
     t = Canvas(11, 11)
-    t.ellipse(5.5, 5.5, 4.6, 4.6, b)
-    for y in range(t.h):
-        for x in range(t.w):
-            if t.p[y][x] == ".":
-                continue
-            dx, dy = x - 5, y - 5
-            band = (dx + dy) if frame == 0 else (dx - dy)
-            if band <= -2:
-                t.p[y][x] = a
-            elif band >= 2:
-                t.p[y][x] = c
-    t.set(3, 3, "A")
+    legs = [2, 7] if frame == 0 else [3, 6]
+    for x in legs:
+        t.rect(x, 7, x, 9, "H")
+    t.ellipse(4.8, 5.6, 4.3, 2.7, "P")
+    t.ellipse(8.0, 4.6, 2.2, 2.1, "P")
+    t.rect(10, 4, 10, 5, "H")  # snout
+    t.set(8, 4, "E")
+    t.set(7, 2, "H")  # ear
+    t.set(0, 4, "H")  # curly tail
     t.outline()
     return t
 
 
-def golden_ball(frame):
-    t = ball(frame, "y", "Y", "y")
-    t.set(2, 2, "A"); t.set(3, 3, "A")
+def toast(frame):
+    """A buttered slice of toast. Frame 1 is flipped edge-on mid-air."""
+    t = Canvas(11, 11)
+    if frame == 0:
+        t.ellipse(3.0, 3.6, 2.7, 2.5, "t"); t.ellipse(7.5, 3.6, 2.7, 2.5, "t")
+        t.rect(1, 4, 9, 9, "t")
+        t.ellipse(3.1, 4.0, 1.7, 1.5, "y"); t.ellipse(7.4, 4.0, 1.7, 1.5, "y")
+        t.rect(2, 4, 8, 8, "y")
+        t.rect(4, 5, 6, 7, "Y")  # butter
+        t.set(4, 5, "C")
+    else:
+        t.rect(0, 7, 10, 9, "t")
+        t.rect(1, 8, 9, 8, "y")
+    t.outline()
     return t
 
 
@@ -513,14 +521,9 @@ def build():
     sprites.append(("BUBBLE_HUNGRY", bubble("?"), (0, 0)))
     sprites.append(("BUBBLE_ZZZ", bubble("ZZZ", "Z"), (0, 0)))
     sprites.append(("BUBBLE_GIFT", bubble_gift(), (0, 0)))
-    for i in range(2):
-        sprites.append((f"TOY_BALL_{i}", ball(i), (0, 0)))
-    for i in range(2):
-        sprites.append((f"TOY_DUCK_{i}", duck(i), (0, 0)))
-    for i in range(2):
-        sprites.append((f"TOY_YARN_{i}", yarn(i), (0, 0)))
-    for i in range(2):
-        sprites.append((f"TOY_GOLD_{i}", golden_ball(i), (0, 0)))
+    for name, fn in (("PIG", pig), ("DUCK", duck), ("YARN", yarn), ("TOAST", toast)):
+        for i in range(2):
+            sprites.append((f"TOY_{name}_{i}", fn(i), (0, 0)))
     for h in ("PARTY", "FLOWER", "BEANIE", "CHEF", "TOPHAT", "CROWN", "WIZARD", "COWBOY", "HALO"):
         sprites.append((f"HAT_{h}", hat(h), (0, 0)))
     names = {"0": "D0", "1": "D1", "2": "D2", "3": "D3", "4": "D4", "5": "D5", "6": "D6",

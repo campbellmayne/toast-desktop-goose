@@ -9,10 +9,10 @@ Toast is a tiny pixel-art goose who lives on top of your Windows taskbar or Mac 
 - **Personality.** Toast waddles along the taskbar, naps, sits quietly beside you while you focus, and honks. If he's hungry or you keep poking him, he gets grumpy (💢) and **chases your mouse** along the taskbar until he catches it. When he gets really hungry he waddles over to the pot and helps himself.
 - **Discreet mode.** Toast stays behind your windows instead of on top of them, and pokes his head up from behind the taskbar now and then: to look around, when a session ends, when a break is over or when he's hungry. On Windows a small timer pill stays in view (click it to start or pause, drag it anywhere); on a Mac the timer is in the menu bar.
 - **Wardrobe.** Finishing sessions unlocks hats: party hat (3), flower (6), beanie (10), chef's hat (15), top hat (25), crown (40), wizard hat (50), cowboy hat (75) and halo (100), plus golden tomatoes (20).
-- **Toys.** Sessions also unlock toys that sit on the taskbar: a beach ball (8), a squeaky duck (18) and a ball of yarn (30). Toast wanders over and flicks them about with his beak, and you can click a toy to knock it away and watch him chase it. Pick which toy is out from the Toys menu.
+- **Toys.** Sessions also unlock toys that sit on the taskbar: a little pig (8), a squeaky duck (18) and a ball of yarn (30). Toast wanders over and flicks them about with his beak, and you can click a toy to knock it away and watch him chase it. Pick which toy is out from the Toys menu.
 - **Daily goal and streak.** Pick how many sessions a day you're aiming for. Reaching it earns a bonus golden tomato and grows your streak.
 - **Friendship.** Feeding, petting and focusing together builds Toast's bond with you, from Stranger to Soulmate. Good friends are more patient when hungry, keep you company by the pot while you focus, find more treasures and grow more golden tomatoes.
-- **Toast's treasures.** After a session Toast sometimes brings you something he found (a lost sock, a rubber duck, a golden egg...). Find all 16 to unlock the golden ball.
+- **Toast's treasures.** After a session Toast sometimes brings you something he found (a lost sock, a rubber duck, a golden egg...). Find all 16 and Toast gets his very own slice of toast to play with.
 - **Light.** It's one ~450 KB native exe with no runtime, browser engine or GPU use. It uses a few MB of RAM, ticks slowly when Toast is calm, and hides itself while a fullscreen game or presentation is running.
 
 ## Install

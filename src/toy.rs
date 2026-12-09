@@ -1,6 +1,6 @@
 //! Toast's toys: a little physics object that rolls and hops along the taskbar.
 
-use crate::atlas::{TOY_BALL, TOY_DUCK, TOY_GOLD, TOY_YARN};
+use crate::atlas::{TOY_DUCK, TOY_PIG, TOY_TOAST, TOY_YARN};
 use crate::gfx::Canvas;
 use crate::save::Toy;
 
@@ -35,9 +35,10 @@ impl Plaything {
     pub fn kick(&mut self, dir: f32, power: f32, scale: i32) {
         let s = scale as f32 * power;
         let (vx, vy) = match self.kind {
-            Toy::Ball | Toy::Golden => (240.0, 70.0),
+            Toy::Pig => (150.0, 90.0),
             Toy::Duck => (110.0, 150.0),
-            Toy::Yarn => (150.0, 0.0),
+            Toy::Yarn => (190.0, 0.0),
+            Toy::Toast => (100.0, 210.0),
             Toy::None => (0.0, 0.0),
         };
         self.vx = dir.signum() * vx * s;
@@ -62,8 +63,8 @@ impl Plaything {
         // rolling and friction (only drags while on the ground)
         if self.hop == 0.0 {
             let drag = match self.kind {
-                Toy::Ball | Toy::Golden => 0.9,
-                Toy::Yarn => 1.8,
+                Toy::Yarn => 1.2,
+                Toy::Pig => 2.5,
                 _ => 3.5,
             };
             self.vx *= (-drag * dt).exp();
@@ -93,20 +94,25 @@ impl Plaything {
     pub fn draw(&self, c: &mut Canvas) {
         c.clear();
         let frames = match self.kind {
-            Toy::Ball => TOY_BALL,
+            Toy::Pig => TOY_PIG,
             Toy::Duck => TOY_DUCK,
             Toy::Yarn => TOY_YARN,
-            Toy::Golden => TOY_GOLD,
+            Toy::Toast => TOY_TOAST,
             Toy::None => return,
         };
-        let f = if self.kind == Toy::Duck {
-            // waddles while it slides
-            if self.moving() { ((self.anim / 0.12) as usize) % 2 } else { 0 }
-        } else {
-            ((self.roll / 12.0).floor() as i64).rem_euclid(2) as usize
+        let f = match self.kind {
+            // rolls
+            Toy::Yarn => ((self.roll / 12.0).floor() as i64).rem_euclid(2) as usize,
+            // tumbles end over end in the air, lands butter side up (it's a toy)
+            Toy::Toast if self.hop > 0.0 => ((self.anim / 0.08) as usize) % 2,
+            Toy::Toast => 0,
+            // trots / waddles while it slides
+            _ if self.moving() => ((self.anim / 0.12) as usize) % 2,
+            _ => 0,
         };
-        // the duck faces the way it's going
-        c.blit(frames[f], 0, 1, self.kind == Toy::Duck && self.vx < 0.0);
+        // the pig and the duck face the way they're going
+        let flip = matches!(self.kind, Toy::Pig | Toy::Duck) && self.vx < 0.0;
+        c.blit(frames[f], 0, 1, flip);
     }
 }
 
@@ -126,7 +132,7 @@ mod tests {
 
     #[test]
     fn kicked_toys_roll_then_stop_on_screen() {
-        for kind in [Toy::Ball, Toy::Duck, Toy::Yarn, Toy::Golden] {
+        for kind in [Toy::Pig, Toy::Duck, Toy::Yarn, Toy::Toast] {
             let mut t = Plaything::new(kind, 900.0);
             t.kick(1.0, 1.0, 3);
             assert!(t.moving());
@@ -141,7 +147,7 @@ mod tests {
 
     #[test]
     fn bounces_off_the_screen_edge() {
-        let mut t = Plaything::new(Toy::Ball, 40.0);
+        let mut t = Plaything::new(Toy::Yarn, 40.0);
         t.kick(-1.0, 2.0, 3);
         settle(&mut t, 1.0);
         assert!(t.vx >= 0.0 && t.x >= 18.0);
@@ -150,10 +156,11 @@ mod tests {
     #[test]
     fn draws_something() {
         let mut c = Canvas::new(TW, TH);
-        for kind in [Toy::Ball, Toy::Duck, Toy::Yarn, Toy::Golden] {
+        for kind in [Toy::Pig, Toy::Duck, Toy::Yarn, Toy::Toast] {
             let mut t = Plaything::new(kind, 100.0);
             t.roll = 13.0;
             t.vx = -5.0;
+            t.hop = 2.0;
             t.draw(&mut c);
             assert!(c.px.iter().any(|&p| p != 0));
         }

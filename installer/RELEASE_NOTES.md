@@ -6,11 +6,11 @@
 
 **New in 1.3**
 - Discreet mode (right-click → Discreet mode): Toast stays behind your windows and pokes his head up from behind the taskbar now and then, including when a session ends or he's hungry. On Windows a small timer pill stays in view; click it to start or pause, and drag it anywhere.
-- Toys: a beach ball, squeaky duck and ball of yarn unlock as you focus. Toast plays with them on the taskbar, and you can click a toy to send it flying.
+- Toys: a little pig, squeaky duck and ball of yarn unlock as you focus. Toast plays with them on the taskbar, and you can click a toy to send it flying.
 - New hats: wizard hat, cowboy hat and halo.
 - Daily goal and streak: reach your goal for a bonus golden tomato.
 - Friendship levels: feeding, petting and focusing together builds your bond, and good friends are more patient, keep you company and find more treasures.
-- Toast's treasures: he sometimes brings you something after a session. Find all 16 for a golden ball.
+- Toast's treasures: he sometimes brings you something after a session. Find all 16 and Toast gets his own slice of toast to play with.
 
 **New in 1.2**
 - Toast runs on macOS. He walks along the top of the Dock, and the timer shows in the menu bar (🍅 24:59).

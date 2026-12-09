@@ -366,8 +366,8 @@ impl Game {
         if let Some(i) = gift {
             news.push(format!("Toast found you a {}! ({}/{})", TRINKETS[i].to_lowercase(), self.save.trinkets_found(), TRINKETS.len()));
             if self.save.collection_complete() {
-                news.push("Collection complete: Toast's golden ball is yours!".into());
-                self.set_toy(Toy::Golden);
+                news.push("Collection complete: Toast got his very own slice of toast!".into());
+                self.set_toy(Toy::Toast);
             }
         }
         let bond_now = self.save.bond_level();
@@ -827,7 +827,7 @@ impl Game {
             .collect();
         found.push(MenuItem::Sep);
         found.push(info(if s.collection_complete() {
-            "Complete! Toast's golden ball is yours.".to_string()
+            "Complete! Toast has his own slice of toast.".to_string()
         } else {
             "Toast sometimes finds these after a focus session.".to_string()
         }));
@@ -1060,11 +1060,11 @@ mod tests {
         assert_eq!(g.scale(), 4);
         g.command(&p, ID_HAT_BASE + Hat::Crown as usize);
         assert_eq!(g.save.hat, Hat::None, "crown is locked");
-        g.command(&p, ID_TOY_BASE + Toy::Ball as usize);
-        assert!(g.plaything.is_none(), "the ball is locked");
+        g.command(&p, ID_TOY_BASE + Toy::Pig as usize);
+        assert!(g.plaything.is_none(), "the pig is locked");
         g.save.sessions_total = 12;
-        g.command(&p, ID_TOY_BASE + Toy::Ball as usize);
-        assert_eq!(g.save.toy, Toy::Ball);
+        g.command(&p, ID_TOY_BASE + Toy::Pig as usize);
+        assert_eq!(g.save.toy, Toy::Pig);
         assert!(g.plaything.is_some());
         g.command(&p, ID_TOY_BASE + Toy::None as usize);
         assert!(g.plaything.is_none() && !g.toy.visible);
@@ -1168,10 +1168,10 @@ mod tests {
         let p = Fake::new();
         let mut g = game(&p);
         g.save.sessions_total = 8;
-        g.command(&p, ID_TOY_BASE + Toy::Ball as usize);
+        g.command(&p, ID_TOY_BASE + Toy::Pig as usize);
         let start = g.plaything.unwrap().x;
         assert!(g.toy.visible);
-        // click the ball: it flies off and Toast goes after it
+        // click the pig: it flies off and Toast goes after it
         let (tx, ty) = (g.toy.x, g.toy.y);
         p.cursor.set((tx, ty + 10));
         g.toy_down(&p);
@@ -1192,8 +1192,8 @@ mod tests {
             }
             last = t.x;
         }
-        assert!(kicked || g.plaything.unwrap().x != start, "the ball got moved around");
-        assert_eq!(Save::parse(&g.save.serialize()).toy, Toy::Ball);
+        assert!(kicked || g.plaything.unwrap().x != start, "the pig got moved around");
+        assert_eq!(Save::parse(&g.save.serialize()).toy, Toy::Pig);
     }
 
     #[test]
@@ -1203,7 +1203,7 @@ mod tests {
         g.save.sessions_total = 7;
         g.command(&p, ID_START);
         run(&p, &mut g, 61);
-        assert_eq!(g.save.toy, Toy::Ball);
+        assert_eq!(g.save.toy, Toy::Pig);
         assert!(g.plaything.is_some());
     }
 
@@ -1215,7 +1215,7 @@ mod tests {
             g.find_trinket(0);
         }
         assert_eq!(g.save.trinkets_found() as usize, TRINKETS.len());
-        assert!(g.save.toy_unlocked(Toy::Golden));
+        assert!(g.save.toy_unlocked(Toy::Toast));
         assert_eq!(g.find_trinket(0), None);
     }
 }

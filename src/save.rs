@@ -58,13 +58,13 @@ impl Hat {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Toy {
     None = 0,
-    Ball,
+    Pig,
     Duck,
     Yarn,
-    Golden,
+    Toast,
 }
 
-pub const TOYS: [Toy; 5] = [Toy::None, Toy::Ball, Toy::Duck, Toy::Yarn, Toy::Golden];
+pub const TOYS: [Toy; 5] = [Toy::None, Toy::Pig, Toy::Duck, Toy::Yarn, Toy::Toast];
 
 impl Toy {
     pub fn from_u32(v: u32) -> Toy {
@@ -73,20 +73,20 @@ impl Toy {
     pub fn name(self) -> &'static str {
         match self {
             Toy::None => "No toy",
-            Toy::Ball => "Beach ball",
+            Toy::Pig => "Little pig",
             Toy::Duck => "Squeaky duck",
             Toy::Yarn => "Ball of yarn",
-            Toy::Golden => "Golden ball",
+            Toy::Toast => "Slice of toast",
         }
     }
-    /// Sessions needed, or None for the golden ball (find every treasure).
+    /// Sessions needed, or None for the slice of toast (find every treasure).
     pub fn unlock_at(self) -> Option<u32> {
         match self {
             Toy::None => Some(0),
-            Toy::Ball => Some(8),
+            Toy::Pig => Some(8),
             Toy::Duck => Some(18),
             Toy::Yarn => Some(30),
-            Toy::Golden => None,
+            Toy::Toast => None,
         }
     }
 }
@@ -402,7 +402,7 @@ mod tests {
         s.settings.auto_focus = true;
         s.garden_x = -300;
         s.last_seen = 1_800_000_000;
-        s.toy = Toy::Ball;
+        s.toy = Toy::Pig;
         s.discreet = true;
         s.mini = false;
         s.mini_x = 77;
@@ -432,9 +432,9 @@ mod tests {
         let s = Save::parse("sessions_total=18\ntoy=2\n");
         assert_eq!(s.toy, Toy::Duck);
         let s = Save::parse("sessions_total=999\ntoy=4\n");
-        assert_eq!(s.toy, Toy::None, "golden ball needs the whole collection");
+        assert_eq!(s.toy, Toy::None, "toast needs the whole collection");
         let s = Save::parse(&format!("toy=4\ntrinkets={}\n", ALL_TRINKETS));
-        assert_eq!(s.toy, Toy::Golden);
+        assert_eq!(s.toy, Toy::Toast);
     }
 
     #[test]
@@ -505,7 +505,7 @@ mod tests {
         assert_eq!(next_unlock(75), Some((100, "Halo")));
         assert_eq!(next_unlock(100), None);
         assert_eq!(unlocked_now(10), Some("Beanie"));
-        assert_eq!(unlocked_now(8), Some("Beach ball"));
+        assert_eq!(unlocked_now(8), Some("Little pig"));
         assert_eq!(unlocked_now(20), Some("Golden tomatoes"));
         assert_eq!(unlocked_now(11), None);
     }
