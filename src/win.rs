@@ -429,6 +429,12 @@ unsafe extern "system" fn main_proc(hwnd: HWND, msg: u32, wp: WPARAM, lp: LPARAM
 unsafe extern "system" fn sprite_proc(hwnd: HWND, msg: u32, wp: WPARAM, lp: LPARAM) -> LRESULT {
     match msg {
         WM_MOUSEACTIVATE => MA_NOACTIVATE as LRESULT,
+        WM_CLOSE => {
+            // asked to close (e.g. the installer updating Toast): save, then quit cleanly
+            with_app(|a| a.game.write_save(&a.os));
+            PostQuitMessage(0);
+            0
+        }
         WM_LBUTTONDOWN => {
             let y = ((lp >> 16) & 0xFFFF) as i16 as i32;
             SetCapture(hwnd);

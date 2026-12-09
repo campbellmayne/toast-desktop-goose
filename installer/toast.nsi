@@ -42,7 +42,9 @@ VIAddVersionKey "LegalCopyright" "MIT licence"
 
 Section "Toast (required)" SecMain
   SectionIn RO
-  ; close a running Toast so the exe can be replaced
+  ; close a running Toast so the exe can be replaced: politely first, so he saves
+  nsExec::Exec 'taskkill /IM toast.exe'
+  Sleep 1500
   nsExec::Exec 'taskkill /IM toast.exe /F'
   Sleep 300
   SetOutPath "$INSTDIR"
@@ -76,6 +78,8 @@ SectionEnd
 !insertmacro MUI_FUNCTION_DESCRIPTION_END
 
 Section "Uninstall"
+  nsExec::Exec 'taskkill /IM toast.exe'
+  Sleep 1500
   nsExec::Exec 'taskkill /IM toast.exe /F'
   Sleep 300
   Delete "$INSTDIR\toast.exe"
