@@ -1050,7 +1050,9 @@ mod tests {
         assert!(g.goose.on_top && g.garden.on_top && !g.mini.visible);
         g.command(&p, ID_DISCREET);
         assert!(!g.goose.on_top && !g.garden.on_top, "tucked behind windows");
-        assert!(g.mini.visible && g.mini.on_top, "mini timer stays in view");
+        // the Mac's timer lives in the menu bar instead
+        assert_eq!(g.mini.visible, cfg!(not(target_os = "macos")), "mini timer stays in view");
+        assert!(g.mini.on_top);
         let mut peeked = false;
         let mut quiet_until_peek = true;
         for _ in 0..(12 * 60 * 10) {
