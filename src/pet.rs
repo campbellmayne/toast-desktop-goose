@@ -31,6 +31,8 @@ pub enum State {
     GoEat,
     /// discreet mode: head poking up over the windows, looking around
     Peek { dur: f32 },
+    /// playing with his toy: chase it, flick it with his beak, `kicks` more times
+    Play { kicks: u8 },
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -50,6 +52,8 @@ pub enum Out {
     Steal,
     /// caught the mouse cursor
     Caught,
+    /// flicked the toy with his beak (-1 left, 1 right)
+    Kick { dir: i8 },
 }
 
 /// What Toast can see of the world this tick (screen pixels).
@@ -66,6 +70,8 @@ pub struct Ctx {
     pub discreet: bool,
     /// friendship level (index into save::BOND_LEVELS)
     pub bond: usize,
+    /// the toy that's out: (centre x, still rolling?)
+    pub toy: Option<(f32, bool)>,
 }
 
 pub struct Pet {
@@ -84,6 +90,8 @@ pub struct Pet {
     drops: [f32; 3],
     /// chase the mouse as soon as he lands
     angry_landing: bool,
+    /// moved this tick (for the walk animation while playing)
+    stepping: bool,
     rng: u64,
 }
 
@@ -104,6 +112,7 @@ impl Pet {
             clicks: [-100.0; 6],
             drops: [-100.0; 3],
             angry_landing: false,
+            stepping: false,
             rng: seed | 1,
         }
     }
@@ -240,6 +249,10 @@ impl Pet {
         if ctx.night && r < 0.6 {
             let d = self.range(40.0, 120.0);
             self.set(State::Sleep { dur: d });
+            return;
+        }
+        if ctx.toy.is_some() && self.hunger < 70.0 && self.annoy < 50.0 && self.rand() < 0.2 {
+            self.play();
             return;
         }
         let st = if r < 0.45 {
@@ -392,6 +405,33 @@ impl Pet {
                     self.set(State::Idle { dur: 2.0 });
                 }
             }
+            State::Play { kicks } => {
+                let Some((toy_x, rolling)) = ctx.toy else {
+                    self.set(State::Idle { dur: 1.0 });
+                    return out;
+                };
+                // stand with his beak just behind the toy, facing it
+                let mid = self.x + (CW * self.scale) as f32 / 2.0;
+                let right = if (toy_x - mid).abs() > 4.0 * s { toy_x > mid } else { self.right };
+                let reach = if right { -5.0 } else { 5.0 } * s;
+                let (tx, ty) = self.beak_target((toy_x + reach) as i32, 0, right);
+                let (tx, ty) = self.clamp_xy(tx, ty, ctx.area);
+                let before = self.x;
+                let there = self.walk_to(tx, ty, if rolling { 110.0 } else { 70.0 } * s, dt);
+                self.stepping = (self.x - before).abs() > 0.01;
+                self.right = right;
+                if there && !rolling && self.t > 0.5 {
+                    out.push(Out::Kick { dir: if right { 1 } else { -1 } });
+                    if kicks <= 1 {
+                        self.hearts = 1.2;
+                        self.set(State::Happy { dur: 1.2 });
+                    } else {
+                        self.set(State::Play { kicks: kicks - 1 });
+                    }
+                } else if self.t > 25.0 {
+                    self.set(State::Idle { dur: 2.0 });
+                }
+            }
             State::Fall { vx } => {
                 // gentle flapping descent with a little sideways drift
                 let ground = self.ground(ctx.area);
@@ -474,6 +514,12 @@ impl Pet {
         true
     }
 
+    /// Go and play with the toy for a few kicks.
+    pub fn play(&mut self) {
+        let kicks = 2 + (self.rand() * 4.0) as u8;
+        self.set(State::Play { kicks });
+    }
+
     /// Show a thought bubble for a while.
     pub fn show(&mut self, b: Bubble, secs: f32) {
         self.say(b, secs);
@@ -515,7 +561,7 @@ impl Pet {
     /// Seconds until the next update is worth doing (lets the app sleep longer when calm).
     pub fn tick_hint(&self) -> u32 {
         match self.state {
-            State::Walk { .. } | State::Chase | State::GoEat | State::Held | State::Fall { .. } | State::Happy { .. } | State::Peek { .. } => 33,
+            State::Walk { .. } | State::Chase | State::GoEat | State::Held | State::Fall { .. } | State::Happy { .. } | State::Peek { .. } | State::Play { .. } => 33,
             State::Honk { .. } | State::Eat { .. } => 60,
             State::Sleep { .. } => 250,
             _ => 100,
@@ -537,6 +583,8 @@ impl Pet {
                 }
             }
             State::Walk { .. } | State::GoEat => pick(WALK, 0.13),
+            State::Play { .. } if self.stepping => pick(WALK, 0.1),
+            State::Play { .. } => pick(&IDLE[..2], 0.4),
             State::Chase => pick(RUN, 0.07),
             State::Sleep { .. } => pick(SLEEP, 1.2),
             State::Honk { angry, .. } => HONK[angry as usize],
@@ -640,6 +688,7 @@ mod tests {
             tomatoes: 0,
             discreet: false,
             bond: 0,
+            toy: None,
         }
     }
 
@@ -745,6 +794,7 @@ mod tests {
             State::GoEat,
             State::Fall { vx: 3.0 },
             State::Peek { dur: 1.0 },
+            State::Play { kicks: 2 },
         ];
         for (i, s) in states.iter().enumerate() {
             for right in [true, false] {
@@ -858,6 +908,36 @@ mod tests {
         run(&mut a, &c, 60.0);
         run(&mut b, &friend, 60.0);
         assert!(b.annoy < a.annoy * 0.6, "{} vs {}", b.annoy, a.annoy);
+    }
+
+    #[test]
+    fn plays_with_his_toy() {
+        let mut p = Pet::new(100.0, 800.0, 3, 10.0, 0.0, 9);
+        let c = Ctx { toy: Some((900.0, false)), ..ctx() };
+        p.play();
+        let out = run(&mut p, &c, 15.0);
+        let kick = out.iter().find_map(|o| if let Out::Kick { dir } = o { Some(*dir) } else { None });
+        assert_eq!(kick, Some(1), "walks over and flicks it to the right");
+        let beak = p.x + (BEAK_X * 3) as f32;
+        assert!((beak - 900.0).abs() < 30.0, "beak at the toy: {}", beak);
+    }
+
+    #[test]
+    fn plays_on_his_own_sometimes_but_not_during_focus() {
+        let mut p = Pet::new(100.0, 800.0, 3, 10.0, 0.0, 4);
+        let c = Ctx { toy: Some((900.0, false)), ..ctx() };
+        let mut played = false;
+        for _ in 0..6000 {
+            p.update(0.1, &c);
+            played |= matches!(p.state, State::Play { .. });
+        }
+        assert!(played);
+        let mut p = Pet::new(100.0, 800.0, 3, 10.0, 0.0, 4);
+        let c = Ctx { focus: true, ..c };
+        for _ in 0..6000 {
+            p.update(0.1, &c);
+            assert!(!matches!(p.state, State::Play { .. }));
+        }
     }
 
     #[test]

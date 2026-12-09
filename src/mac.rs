@@ -150,7 +150,7 @@ fn xml(s: &str) -> String {
 // ---------------------------------------------------------------- Cocoa classes
 
 pub struct ViewIvars {
-    /// 0 = goose, 1 = garden, 2 = tomato
+    /// 0 = goose, 1 = garden, 2 = tomato, 3 = toy
     kind: u8,
 }
 
@@ -174,6 +174,8 @@ define_class!(
             with_state(|s| {
                 if kind == 0 {
                     s.game.goose_down(&s.os);
+                } else if kind == 3 {
+                    s.game.toy_down(&s.os);
                 } else {
                     let ly = (y / s.game.scale().max(1) as f64) as i32;
                     s.game.garden_down(&s.os, ly);
@@ -412,6 +414,7 @@ struct State {
     goose: Sprite,
     garden: Sprite,
     tomato: Sprite,
+    toy: Sprite,
     status: Retained<NSStatusItem>,
     handler: Retained<Handler>,
     timer: Option<Retained<NSTimer>>,
@@ -451,6 +454,7 @@ impl State {
         self.goose.present(&self.game.goose, s, h);
         self.garden.present(&self.game.garden, s, h);
         self.tomato.present(&self.game.tomato, s, h);
+        self.toy.present(&self.game.toy, s, h);
 
         let t = self.game.status_text();
         let title = if t.is_empty() { "🪿".to_string() } else { format!("🍅 {}", t) };
@@ -499,6 +503,7 @@ pub fn run() {
         goose: Sprite::new(mtm, 0, crate::pet::CW, crate::pet::CH),
         garden: Sprite::new(mtm, 1, crate::garden::GW, crate::garden::GH),
         tomato: Sprite::new(mtm, 2, 11, 11),
+        toy: Sprite::new(mtm, 3, crate::toy::TW, crate::toy::TH),
         os,
         game,
         status,

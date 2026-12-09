@@ -275,6 +275,7 @@ struct App {
     garden: Layer,
     tomato: Layer,
     mini: Layer,
+    toy: Layer,
     interval: u32,
     since_top: u64,
     since_fg: u64,
@@ -313,9 +314,10 @@ impl App {
         self.garden.present(&self.game.garden, s);
         self.tomato.present(&self.game.tomato, s);
         self.mini.present(&self.game.mini, self.game.mini_scale());
+        self.toy.present(&self.game.toy, s);
 
         let now = self.os.now_ms();
-        let layers = [&self.goose, &self.garden, &self.mini];
+        let layers = [&self.goose, &self.garden, &self.mini, &self.toy];
         if now - self.since_top > 5000 {
             // other apps can push themselves above us: stay on top where we should be
             self.since_top = now;
@@ -435,6 +437,8 @@ unsafe extern "system" fn sprite_proc(hwnd: HWND, msg: u32, wp: WPARAM, lp: LPAR
                     a.game.goose_down(&a.os);
                 } else if hwnd == a.mini.hwnd {
                     a.game.mini_down(&a.os);
+                } else if hwnd == a.toy.hwnd {
+                    a.game.toy_down(&a.os);
                 } else {
                     let ly = y / a.game.scale().max(1);
                     a.game.garden_down(&a.os, ly);
@@ -518,6 +522,7 @@ pub fn run() {
             garden: Layer::new(make_layered(&sprite_c, false), crate::garden::GW, crate::garden::GH),
             tomato: Layer::new(make_layered(&sprite_c, true), 11, 11),
             mini: Layer::new(make_layered(&sprite_c, false), crate::garden::MW, crate::garden::MH),
+            toy: Layer::new(make_layered(&sprite_c, false), crate::toy::TW, crate::toy::TH),
             interval: 0,
             since_top: 0,
             since_fg: 0,

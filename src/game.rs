@@ -8,7 +8,8 @@ use crate::garden::{self, GH, GW, LABEL_BOTTOM, LABEL_TOP, MH, MW};
 use crate::gfx::Canvas;
 use crate::pet::{Bubble, Ctx, Out, Pet, State, CH, CW};
 use crate::pomodoro::{Event, Phase, Pomodoro};
-use crate::save::{self, Hat, Pot, Save, BOND_BEST, BOND_LEVELS, BOND_SOULMATE, HATS, POTS, TRINKETS};
+use crate::save::{self, Hat, Save, Toy, BOND_BEST, BOND_LEVELS, BOND_SOULMATE, HATS, TOYS, TRINKETS};
+use crate::toy::{Plaything, TH, TW};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Sound {
@@ -108,7 +109,7 @@ const ID_BREAK_BASE: usize = 300;
 const ID_LONG_BASE: usize = 400;
 const ID_HAT_BASE: usize = 500;
 const ID_SIZE_BASE: usize = 600;
-const ID_POT_BASE: usize = 800;
+const ID_TOY_BASE: usize = 800;
 const ID_GOAL_BASE: usize = 900;
 
 const FOCUS_CHOICES: [u32; 9] = [10, 15, 20, 25, 30, 35, 45, 50, 60];
@@ -147,6 +148,9 @@ pub struct Game {
     pub tomato: Surface,
     /// small always-visible timer (discreet mode)
     pub mini: Surface,
+    /// the toy lying on the taskbar
+    pub toy: Surface,
+    pub plaything: Option<Plaything>,
     pub pet: Pet,
     pub pomo: Pomodoro,
     pub save: Save,
@@ -179,11 +183,13 @@ impl Game {
         let seed = p.now_ms() ^ (now_unix() << 20);
         let (pw, ph) = (CW * scale, CH * scale);
         let pet = Pet::new(((area.0 + area.2) / 2 - pw / 2) as f32, (area.3 - ph) as f32, scale, save.hunger, save.annoy, seed);
-        let g = Game {
+        let mut g = Game {
             goose: Surface::new(CW, CH),
             garden: Surface::new(GW, GH),
             tomato: Surface::new(11, 11),
             mini: Surface::new(MW, MH),
+            toy: Surface::new(TW, TH),
+            plaything: None,
             pet,
             pomo: Pomodoro::new(save.settings),
             save,
@@ -202,6 +208,8 @@ impl Game {
             hungry_wait: 600.0,
             quit: false,
         };
+        let toy = g.save.toy;
+        g.set_toy(toy);
         if fresh {
             p.notify(
                 "Toast has arrived!",
@@ -262,6 +270,12 @@ impl Game {
                     }
                 }
                 Out::Caught => {}
+                Out::Kick { dir } => {
+                    let s = self.scale();
+                    if let Some(t) = self.plaything.as_mut() {
+                        t.kick(dir as f32, 1.0, s);
+                    }
+                }
             }
         }
     }
@@ -332,6 +346,9 @@ impl Game {
             if let Some(h) = HATS.iter().find(|h| h.name() == u) {
                 self.save.hat = *h;
             }
+            if let Some(t) = TOYS.iter().find(|t| t.name() == u) {
+                self.set_toy(*t);
+            }
         }
         news.push(format!(
             "A {} tomato is ripe. Drag it from the pot to Toast. Sessions today: {}/{}.",
@@ -349,7 +366,8 @@ impl Game {
         if let Some(i) = gift {
             news.push(format!("Toast found you a {}! ({}/{})", TRINKETS[i].to_lowercase(), self.save.trinkets_found(), TRINKETS.len()));
             if self.save.collection_complete() {
-                news.push("Collection complete: the golden pot is yours!".into());
+                news.push("Collection complete: Toast's golden ball is yours!".into());
+                self.set_toy(Toy::Golden);
             }
         }
         let bond_now = self.save.bond_level();
@@ -466,6 +484,9 @@ impl Game {
         let (gx, gy) = self.garden_pos();
         let s = self.scale();
         let hour = p.local_time().1;
+        if let Some(t) = self.plaything.as_mut() {
+            t.update(dt, self.area, s);
+        }
         let cursor = p.cursor();
         let ctx = Ctx {
             area: self.area,
@@ -476,6 +497,7 @@ impl Game {
             tomatoes: self.save.tomatoes + self.save.golden,
             discreet: self.save.discreet,
             bond: self.save.bond_level(),
+            toy: self.plaything.map(|t| (t.x, t.moving())),
         };
         if let Drag::Goose { ox, oy } = self.drag {
             self.pet.x = cursor.0 as f32 - ox;
@@ -502,8 +524,15 @@ impl Game {
             let w = self.goose.canvas.w;
             self.goose.canvas.fill(0, visible_rows, w, CH - visible_rows, 0);
         }
-        garden::draw(&mut self.garden.canvas, &self.pomo, self.harvested, self.save.tomatoes, self.save.golden, self.save.pot);
+        garden::draw(&mut self.garden.canvas, &self.pomo, self.harvested, self.save.tomatoes, self.save.golden);
         (self.garden.x, self.garden.y) = (gx, gy);
+
+        self.toy.visible = show && self.plaything.is_some();
+        self.toy.on_top = !discreet;
+        if let Some(t) = &self.plaything {
+            t.draw(&mut self.toy.canvas);
+            (self.toy.x, self.toy.y) = t.pos(self.area, s);
+        }
 
         self.mini.visible = cfg!(not(target_os = "macos")) && self.save.mini && (discreet || self.save.hidden) && !self.fullscreen;
         if self.mini.visible {
@@ -558,7 +587,7 @@ impl Game {
             1000
         } else if self.drag != Drag::None {
             16
-        } else if self.peek.is_some() {
+        } else if self.peek.is_some() || self.plaything.map(|t| t.moving()).unwrap_or(false) {
             33
         } else {
             self.pet.tick_hint()
@@ -583,6 +612,37 @@ impl Game {
     }
 
     // ------------------------------------------------------------ mouse
+    #[cfg_attr(target_os = "macos", allow(dead_code))]
+    /// Click the toy: knock it away from the cursor, and Toast bounds after it.
+    pub fn toy_down(&mut self, p: &dyn Platform) {
+        let s = self.scale();
+        let (cx, _) = p.cursor();
+        if let Some(t) = self.plaything.as_mut() {
+            let dir = if (cx as f32) < t.x { 1.0 } else { -1.0 };
+            t.kick(dir, 1.4, s);
+        }
+        let calm = matches!(self.pet.state, State::Idle { .. } | State::Sit { .. } | State::Walk { .. } | State::Happy { .. });
+        if calm && !self.pomo.is_focus() {
+            self.pet.play();
+        }
+        self.tick(p);
+    }
+
+    /// Put a toy out on the taskbar (Toy::None puts it away).
+    fn set_toy(&mut self, t: Toy) {
+        self.save.toy = t;
+        if t == Toy::None {
+            self.plaything = None;
+            return;
+        }
+        let (w, _) = self.pet.size();
+        let s = self.scale() as f32;
+        let mid = self.pet.x + w as f32 / 2.0;
+        let (l, r) = (self.area.0 as f32 + 40.0, self.area.2 as f32 - 40.0);
+        let x = if mid + 120.0 * s < r { mid + 120.0 * s } else { mid - 120.0 * s };
+        self.plaything = Some(Plaything::new(t, x.clamp(l, r.max(l))));
+    }
+
     #[cfg_attr(target_os = "macos", allow(dead_code))]
     pub fn mini_down(&mut self, p: &dyn Platform) {
         let (cx, cy) = p.cursor();
@@ -746,25 +806,20 @@ impl Game {
                 item(ID_HAT_BASE + h as usize, label, s.hat == h, unlocked)
             })
             .collect();
-        let pots = POTS
+        m.push(MenuItem::Sub { label: "Wardrobe".into(), items: hats });
+        let toys = TOYS
             .iter()
-            .map(|&pt| {
-                let unlocked = s.pot_unlocked(pt);
-                let label = match (unlocked, pt.unlock_at()) {
-                    (true, _) => pt.name().to_string(),
-                    (false, Some(at)) => locked(pt.name(), at),
-                    (false, None) => format!("{}  (locked: find all {} treasures)", pt.name(), TRINKETS.len()),
+            .map(|&t| {
+                let unlocked = s.toy_unlocked(t);
+                let label = match (unlocked, t.unlock_at()) {
+                    (true, _) => t.name().to_string(),
+                    (false, Some(at)) => locked(t.name(), at),
+                    (false, None) => format!("{}  (locked: find all {} treasures)", t.name(), TRINKETS.len()),
                 };
-                item(ID_POT_BASE + pt as usize, label, s.pot == pt, unlocked)
+                item(ID_TOY_BASE + t as usize, label, s.toy == t, unlocked)
             })
             .collect();
-        m.push(MenuItem::Sub {
-            label: "Wardrobe".into(),
-            items: vec![
-                MenuItem::Sub { label: "Hats".into(), items: hats },
-                MenuItem::Sub { label: "Pot".into(), items: pots },
-            ],
-        });
+        m.push(MenuItem::Sub { label: "Toys".into(), items: toys });
         let mut found: Vec<MenuItem> = TRINKETS
             .iter()
             .enumerate()
@@ -772,7 +827,7 @@ impl Game {
             .collect();
         found.push(MenuItem::Sep);
         found.push(info(if s.collection_complete() {
-            "Complete! The golden pot is yours.".to_string()
+            "Complete! Toast's golden ball is yours.".to_string()
         } else {
             "Toast sometimes finds these after a focus session.".to_string()
         }));
@@ -862,10 +917,10 @@ impl Game {
                 }
             }
             x if (ID_SIZE_BASE..ID_SIZE_BASE + 10).contains(&x) => self.set_scale((x - ID_SIZE_BASE) as i32),
-            x if (ID_POT_BASE..ID_POT_BASE + 10).contains(&x) => {
-                let pt = Pot::from_u32((x - ID_POT_BASE) as u32);
-                if self.save.pot_unlocked(pt) {
-                    self.save.pot = pt;
+            x if (ID_TOY_BASE..ID_TOY_BASE + 10).contains(&x) => {
+                let t = Toy::from_u32((x - ID_TOY_BASE) as u32);
+                if self.save.toy_unlocked(t) {
+                    self.set_toy(t);
                 }
             }
             x if (ID_GOAL_BASE..ID_GOAL_BASE + 21).contains(&x) => self.save.goal = ((x - ID_GOAL_BASE) as u32).max(1),
@@ -1005,11 +1060,14 @@ mod tests {
         assert_eq!(g.scale(), 4);
         g.command(&p, ID_HAT_BASE + Hat::Crown as usize);
         assert_eq!(g.save.hat, Hat::None, "crown is locked");
-        g.command(&p, ID_POT_BASE + Pot::Blue as usize);
-        assert_eq!(g.save.pot, Pot::Terracotta, "blue pot is locked");
+        g.command(&p, ID_TOY_BASE + Toy::Ball as usize);
+        assert!(g.plaything.is_none(), "the ball is locked");
         g.save.sessions_total = 12;
-        g.command(&p, ID_POT_BASE + Pot::Blue as usize);
-        assert_eq!(g.save.pot, Pot::Blue);
+        g.command(&p, ID_TOY_BASE + Toy::Ball as usize);
+        assert_eq!(g.save.toy, Toy::Ball);
+        assert!(g.plaything.is_some());
+        g.command(&p, ID_TOY_BASE + Toy::None as usize);
+        assert!(g.plaything.is_none() && !g.toy.visible);
         g.command(&p, ID_GOAL_BASE + 6);
         assert_eq!(g.save.goal, 6);
         g.command(&p, ID_DISCREET);
@@ -1106,6 +1164,50 @@ mod tests {
     }
 
     #[test]
+    fn toast_plays_with_the_toy_and_you_can_kick_it() {
+        let p = Fake::new();
+        let mut g = game(&p);
+        g.save.sessions_total = 8;
+        g.command(&p, ID_TOY_BASE + Toy::Ball as usize);
+        let start = g.plaything.unwrap().x;
+        assert!(g.toy.visible);
+        // click the ball: it flies off and Toast goes after it
+        let (tx, ty) = (g.toy.x, g.toy.y);
+        p.cursor.set((tx, ty + 10));
+        g.toy_down(&p);
+        g.mouse_up(&p);
+        assert!(g.plaything.unwrap().moving());
+        assert!(matches!(g.pet.state, State::Play { .. }));
+        let mut kicked = false;
+        let mut last = start;
+        for _ in 0..400 {
+            p.advance(50);
+            g.tick(&p);
+            let t = g.plaything.unwrap();
+            let (x, y) = t.pos(g.area, g.scale());
+            assert_eq!((g.toy.x, g.toy.y), (x, y));
+            assert!(g.toy.y + TH * g.scale() <= 1040, "toy stays above the taskbar");
+            if !t.moving() && (t.x - last).abs() > 1.0 {
+                kicked = true;
+            }
+            last = t.x;
+        }
+        assert!(kicked || g.plaything.unwrap().x != start, "the ball got moved around");
+        assert_eq!(Save::parse(&g.save.serialize()).toy, Toy::Ball);
+    }
+
+    #[test]
+    fn unlocking_a_toy_puts_it_out() {
+        let p = Fake::new();
+        let mut g = game(&p);
+        g.save.sessions_total = 7;
+        g.command(&p, ID_START);
+        run(&p, &mut g, 61);
+        assert_eq!(g.save.toy, Toy::Ball);
+        assert!(g.plaything.is_some());
+    }
+
+    #[test]
     fn trinkets_get_collected() {
         let p = Fake::new();
         let mut g = game(&p);
@@ -1113,7 +1215,7 @@ mod tests {
             g.find_trinket(0);
         }
         assert_eq!(g.save.trinkets_found() as usize, TRINKETS.len());
-        assert!(g.save.pot_unlocked(Pot::Gold));
+        assert!(g.save.toy_unlocked(Toy::Golden));
         assert_eq!(g.find_trinket(0), None);
     }
 }

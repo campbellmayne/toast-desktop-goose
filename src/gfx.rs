@@ -54,11 +54,6 @@ impl Canvas {
 
     /// Draw a sprite. `flip` mirrors horizontally.
     pub fn blit(&mut self, s: Spr, x: i32, y: i32, flip: bool) {
-        self.blit_pal(s, x, y, flip, &PALETTE);
-    }
-
-    /// Draw a sprite with a recoloured palette.
-    pub fn blit_pal(&mut self, s: Spr, x: i32, y: i32, flip: bool, pal: &[u32]) {
         for sy in 0..s.h as i32 {
             let row = (s.y as usize + sy as usize) * ATLAS_W + s.x as usize;
             for sx in 0..s.w as i32 {
@@ -67,7 +62,7 @@ impl Canvas {
                     continue;
                 }
                 let dx = if flip { s.w as i32 - 1 - sx } else { sx };
-                self.set(x + dx, y + sy, pal[idx]);
+                self.set(x + dx, y + sy, PALETTE[idx]);
             }
         }
     }

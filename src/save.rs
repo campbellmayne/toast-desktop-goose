@@ -54,35 +54,39 @@ impl Hat {
     }
 }
 
+/// Toys Toast plays with on the taskbar. One is out at a time.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Pot {
-    Terracotta = 0,
-    Blue,
-    Mint,
-    Gold,
+pub enum Toy {
+    None = 0,
+    Ball,
+    Duck,
+    Yarn,
+    Golden,
 }
 
-pub const POTS: [Pot; 4] = [Pot::Terracotta, Pot::Blue, Pot::Mint, Pot::Gold];
+pub const TOYS: [Toy; 5] = [Toy::None, Toy::Ball, Toy::Duck, Toy::Yarn, Toy::Golden];
 
-impl Pot {
-    pub fn from_u32(v: u32) -> Pot {
-        *POTS.get(v as usize).unwrap_or(&Pot::Terracotta)
+impl Toy {
+    pub fn from_u32(v: u32) -> Toy {
+        *TOYS.get(v as usize).unwrap_or(&Toy::None)
     }
     pub fn name(self) -> &'static str {
         match self {
-            Pot::Terracotta => "Terracotta pot",
-            Pot::Blue => "Blue glazed pot",
-            Pot::Mint => "Mint pot",
-            Pot::Gold => "Golden pot",
+            Toy::None => "No toy",
+            Toy::Ball => "Beach ball",
+            Toy::Duck => "Squeaky duck",
+            Toy::Yarn => "Ball of yarn",
+            Toy::Golden => "Golden ball",
         }
     }
-    /// Sessions needed, or None for the golden pot (complete the treasure collection).
+    /// Sessions needed, or None for the golden ball (find every treasure).
     pub fn unlock_at(self) -> Option<u32> {
         match self {
-            Pot::Terracotta => Some(0),
-            Pot::Blue => Some(8),
-            Pot::Mint => Some(18),
-            Pot::Gold => None,
+            Toy::None => Some(0),
+            Toy::Ball => Some(8),
+            Toy::Duck => Some(18),
+            Toy::Yarn => Some(30),
+            Toy::Golden => None,
         }
     }
 }
@@ -101,7 +105,7 @@ pub const TRINKETS: [&str; 16] = [
     "Acorn",
     "Snail shell",
     "Marble",
-    "Rubber duck",
+    "Toy soldier",
     "Guitar pick",
     "Tiny key",
     "Ticket stub",
@@ -126,7 +130,7 @@ pub fn bond_level(points: u32) -> usize {
 /// Every session-based unlock, sorted.
 fn session_unlocks() -> Vec<(u32, &'static str)> {
     let mut items: Vec<(u32, &'static str)> = HATS[1..].iter().map(|h| (h.unlock_at(), h.name())).collect();
-    items.extend(POTS[1..].iter().filter_map(|p| p.unlock_at().map(|a| (a, p.name()))));
+    items.extend(TOYS[1..].iter().filter_map(|t| t.unlock_at().map(|a| (a, t.name()))));
     items.push((GOLDEN_UNLOCK, "Golden tomatoes"));
     items.sort();
     items
@@ -173,7 +177,8 @@ pub struct Save {
     pub garden_y: i32, // i32::MIN = default position
     pub last_seen: u64, // unix seconds
     pub hidden: bool,
-    pub pot: Pot,
+    /// the toy that's out on the taskbar
+    pub toy: Toy,
     /// stay behind other windows, peek up now and then
     pub discreet: bool,
     /// show the small always-visible timer (Windows) while discreet or hidden
@@ -213,7 +218,7 @@ impl Default for Save {
             garden_y: i32::MIN,
             last_seen: 0,
             hidden: false,
-            pot: Pot::Terracotta,
+            toy: Toy::None,
             discreet: false,
             mini: true,
             mini_x: i32::MIN,
@@ -234,8 +239,8 @@ impl Save {
         self.sessions_total >= h.unlock_at()
     }
 
-    pub fn pot_unlocked(&self, p: Pot) -> bool {
-        match p.unlock_at() {
+    pub fn toy_unlocked(&self, t: Toy) -> bool {
+        match t.unlock_at() {
             Some(n) => self.sessions_total >= n,
             None => self.collection_complete(),
         }
@@ -309,12 +314,12 @@ impl Save {
             "version=1\nfocus_min={}\nbreak_min={}\nlong_break_min={}\nlong_every={}\nauto_break={}\nauto_focus={}\n\
              sessions_total={}\nsessions_today={}\ntoday={}\nbest_day={}\ntomatoes={}\ngolden={}\neaten={}\n\
              hunger={:.1}\nannoy={:.1}\nhat={}\nsound={}\nsize={}\ngarden_x={}\ngarden_y={}\nlast_seen={}\nhidden={}\n\
-             pot={}\ndiscreet={}\nmini={}\nmini_x={}\nmini_y={}\ngoal={}\ngoal_day={}\nstreak={}\nbest_streak={}\n\
+             toy={}\ndiscreet={}\nmini={}\nmini_x={}\nmini_y={}\ngoal={}\ngoal_day={}\nstreak={}\nbest_streak={}\n\
              bond={}\npets_today={}\ntrinkets={}\n",
             s.focus_min, s.break_min, s.long_break_min, s.long_every, b(s.auto_break), b(s.auto_focus),
             self.sessions_total, self.sessions_today, self.today, self.best_day, self.tomatoes, self.golden,
             self.eaten, self.hunger, self.annoy, self.hat as u32, b(self.sound), self.size, self.garden_x,
-            self.garden_y, self.last_seen, b(self.hidden), self.pot as u32, b(self.discreet),
+            self.garden_y, self.last_seen, b(self.hidden), self.toy as u32, b(self.discreet),
             b(self.mini), self.mini_x, self.mini_y, self.goal, self.goal_day, self.streak, self.best_streak,
             self.bond, self.pets_today, self.trinkets
         )
@@ -354,7 +359,7 @@ impl Save {
                 "garden_y" => if let Some(x) = i() { d.garden_y = x },
                 "last_seen" => if let Some(x) = v.parse::<u64>().ok() { d.last_seen = x },
                 "hidden" => if let Some(x) = bl() { d.hidden = x },
-                "pot" => if let Some(x) = u() { d.pot = Pot::from_u32(x) },
+                "toy" => if let Some(x) = u() { d.toy = Toy::from_u32(x) },
                 "discreet" => if let Some(x) = bl() { d.discreet = x },
                 "mini" => if let Some(x) = bl() { d.mini = x },
                 "mini_x" => if let Some(x) = i() { d.mini_x = x },
@@ -376,8 +381,8 @@ impl Save {
         if !d.hat_unlocked(d.hat) {
             d.hat = Hat::None;
         }
-        if !d.pot_unlocked(d.pot) {
-            d.pot = Pot::Terracotta;
+        if !d.toy_unlocked(d.toy) {
+            d.toy = Toy::None;
         }
         d
     }
@@ -397,7 +402,7 @@ mod tests {
         s.settings.auto_focus = true;
         s.garden_x = -300;
         s.last_seen = 1_800_000_000;
-        s.pot = Pot::Blue;
+        s.toy = Toy::Ball;
         s.discreet = true;
         s.mini = false;
         s.mini_x = 77;
@@ -422,14 +427,14 @@ mod tests {
 
     #[test]
     fn locked_cosmetics_are_removed_on_load() {
-        let s = Save::parse("sessions_total=5\npot=2\n");
-        assert_eq!(s.pot, Pot::Terracotta);
-        let s = Save::parse("sessions_total=18\npot=2\n");
-        assert_eq!(s.pot, Pot::Mint);
-        let s = Save::parse("sessions_total=999\npot=3\n");
-        assert_eq!(s.pot, Pot::Terracotta, "golden pot needs the whole collection");
-        let s = Save::parse(&format!("pot=3\ntrinkets={}\n", ALL_TRINKETS));
-        assert_eq!(s.pot, Pot::Gold);
+        let s = Save::parse("sessions_total=5\ntoy=2\n");
+        assert_eq!(s.toy, Toy::None);
+        let s = Save::parse("sessions_total=18\ntoy=2\n");
+        assert_eq!(s.toy, Toy::Duck);
+        let s = Save::parse("sessions_total=999\ntoy=4\n");
+        assert_eq!(s.toy, Toy::None, "golden ball needs the whole collection");
+        let s = Save::parse(&format!("toy=4\ntrinkets={}\n", ALL_TRINKETS));
+        assert_eq!(s.toy, Toy::Golden);
     }
 
     #[test]
@@ -500,7 +505,7 @@ mod tests {
         assert_eq!(next_unlock(75), Some((100, "Halo")));
         assert_eq!(next_unlock(100), None);
         assert_eq!(unlocked_now(10), Some("Beanie"));
-        assert_eq!(unlocked_now(8), Some("Blue glazed pot"));
+        assert_eq!(unlocked_now(8), Some("Beach ball"));
         assert_eq!(unlocked_now(20), Some("Golden tomatoes"));
         assert_eq!(unlocked_now(11), None);
     }

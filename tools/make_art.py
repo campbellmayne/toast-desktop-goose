@@ -387,6 +387,57 @@ def bubble_gift():
     return c
 
 
+# ---------------------------------------------------------------- toys
+def ball(frame, a="R", b="C", c="B"):
+    """Beach ball, two rotation frames."""
+    t = Canvas(11, 11)
+    t.ellipse(5.5, 5.5, 4.6, 4.6, b)
+    for y in range(t.h):
+        for x in range(t.w):
+            if t.p[y][x] == ".":
+                continue
+            dx, dy = x - 5, y - 5
+            band = (dx + dy) if frame == 0 else (dx - dy)
+            if band <= -2:
+                t.p[y][x] = a
+            elif band >= 2:
+                t.p[y][x] = c
+    t.set(3, 3, "A")
+    t.outline()
+    return t
+
+
+def golden_ball(frame):
+    t = ball(frame, "y", "Y", "y")
+    t.set(2, 2, "A"); t.set(3, 3, "A")
+    return t
+
+
+def yarn(frame):
+    t = Canvas(11, 11)
+    t.ellipse(5.5, 5.5, 4.4, 4.4, "V")
+    lines = [((2, 4), (8, 2)), ((2, 7), (9, 5)), ((3, 9), (9, 8))] if frame == 0 else \
+            [((3, 2), (5, 9)), ((5, 2), (8, 8)), ((7, 2), (9, 6))]
+    for (x0, y0), (x1, y1) in lines:
+        t.line(x0, y0, x1, y1, "H")
+    t.outline()
+    t.set(10, 8, "V"); t.set(10, 9, "H")  # loose thread
+    return t
+
+
+def duck(frame):
+    t = Canvas(11, 11)
+    oy = 0 if frame == 0 else 1
+    t.ellipse(5, 7.5 + oy * 0.5, 4.5, 2.8 - oy * 0.4, "Y")
+    t.ellipse(6.5, 3.5 + oy, 2.4, 2.3, "Y")
+    t.rect(9, 3 + oy, 10, 4 + oy, "O")
+    t.set(7, 3 + oy, "E")
+    t.set(1, 5 + oy, "Y")
+    t.line(3, 7 + oy, 5, 8 + oy, "y")
+    t.outline()
+    return t
+
+
 # ---------------------------------------------------------------- hats
 def hat(kind):
     c = Canvas(14, 12)
@@ -462,6 +513,14 @@ def build():
     sprites.append(("BUBBLE_HUNGRY", bubble("?"), (0, 0)))
     sprites.append(("BUBBLE_ZZZ", bubble("ZZZ", "Z"), (0, 0)))
     sprites.append(("BUBBLE_GIFT", bubble_gift(), (0, 0)))
+    for i in range(2):
+        sprites.append((f"TOY_BALL_{i}", ball(i), (0, 0)))
+    for i in range(2):
+        sprites.append((f"TOY_DUCK_{i}", duck(i), (0, 0)))
+    for i in range(2):
+        sprites.append((f"TOY_YARN_{i}", yarn(i), (0, 0)))
+    for i in range(2):
+        sprites.append((f"TOY_GOLD_{i}", golden_ball(i), (0, 0)))
     for h in ("PARTY", "FLOWER", "BEANIE", "CHEF", "TOPHAT", "CROWN", "WIZARD", "COWBOY", "HALO"):
         sprites.append((f"HAT_{h}", hat(h), (0, 0)))
     names = {"0": "D0", "1": "D1", "2": "D2", "3": "D3", "4": "D4", "5": "D5", "6": "D6",

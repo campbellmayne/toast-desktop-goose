@@ -9,6 +9,7 @@ mod gfx;
 mod pet;
 mod pomodoro;
 mod save;
+mod toy;
 
 #[cfg(windows)]
 mod win;

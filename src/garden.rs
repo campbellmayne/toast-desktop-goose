@@ -3,7 +3,6 @@
 use crate::atlas::*;
 use crate::gfx::{text_width, Canvas};
 use crate::pomodoro::{Phase, Pomodoro};
-use crate::save::Pot;
 
 pub const GW: i32 = 40;
 pub const GH: i32 = 59;
@@ -26,25 +25,10 @@ const BLUE: u32 = 0xFF3A68C8;
 const LABEL: u32 = 0xFFFFFAE1;
 const EDGE: u32 = 0xFF2B2634;
 
-/// The atlas palette with the pot recoloured.
-pub fn pot_palette(pot: Pot) -> [u32; PALETTE_LEN] {
-    let mut pal = PALETTE;
-    // indices: 17 = terracotta, 18 = dark terracotta
-    let (a, b) = match pot {
-        Pot::Terracotta => return pal,
-        Pot::Blue => (0xFF4678DC, 0xFF284696),
-        Pot::Mint => (0xFF78CDAA, 0xFF3C9678),
-        Pot::Gold => (0xFFFCD640, 0xFFCC9618),
-    };
-    pal[17] = a;
-    pal[18] = b;
-    pal
-}
-
-pub fn draw(c: &mut Canvas, p: &Pomodoro, harvested: bool, tomatoes: u32, golden: u32, pot: Pot) {
+pub fn draw(c: &mut Canvas, p: &Pomodoro, harvested: bool, tomatoes: u32, golden: u32) {
     c.clear();
     let st = stage(p, harvested);
-    c.blit_pal(PLANT[st], 4, 0, false, &pot_palette(pot));
+    c.blit(PLANT[st], 4, 0, false);
 
     // timer label
     let text = if p.phase == Phase::Idle { "--:--".to_string() } else { p.clock() };
@@ -147,9 +131,9 @@ mod tests {
     fn draws_without_panicking() {
         let mut c = Canvas::new(GW, GH);
         let mut p = Pomodoro::new(Settings::default());
-        draw(&mut c, &p, false, 0, 0, Pot::Terracotta);
+        draw(&mut c, &p, false, 0, 0);
         p.start_focus();
-        draw(&mut c, &p, true, 123, 7, Pot::Gold);
+        draw(&mut c, &p, true, 123, 7);
         assert!(c.px.iter().any(|&x| x != 0));
         let mut m = Canvas::new(MW, MH);
         draw_mini(&mut m, &p, 0, 0);
