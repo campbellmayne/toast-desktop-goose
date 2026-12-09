@@ -618,7 +618,16 @@ impl Game {
         let s = self.scale();
         let (cx, _) = p.cursor();
         if let Some(t) = self.plaything.as_mut() {
-            let dir = if (cx as f32) < t.x { 1.0 } else { -1.0 };
+            let edge = 60.0 * s as f32;
+            let dir = if t.x < self.area.0 as f32 + edge {
+                1.0
+            } else if t.x > self.area.2 as f32 - edge {
+                -1.0
+            } else if (cx as f32) < t.x {
+                1.0
+            } else {
+                -1.0
+            };
             t.kick(dir, 1.4, s);
         }
         let calm = matches!(self.pet.state, State::Idle { .. } | State::Sit { .. } | State::Walk { .. } | State::Happy { .. });

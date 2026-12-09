@@ -421,14 +421,27 @@ impl Pet {
                 self.stepping = (self.x - before).abs() > 0.01;
                 self.right = right;
                 if there && !rolling && self.t > 0.5 {
-                    out.push(Out::Kick { dir: if right { 1 } else { -1 } });
+                    // flick it the way he's facing, unless that would just send it into the
+                    // screen edge: then he scoops it back out towards the middle
+                    let room = 180.0 * s;
+                    let dir = if right && toy_x > ctx.area.2 as f32 - room {
+                        -1
+                    } else if !right && toy_x < ctx.area.0 as f32 + room {
+                        1
+                    } else if right {
+                        1
+                    } else {
+                        -1
+                    };
+                    out.push(Out::Kick { dir });
                     if kicks <= 1 {
                         self.hearts = 1.2;
                         self.set(State::Happy { dur: 1.2 });
                     } else {
                         self.set(State::Play { kicks: kicks - 1 });
                     }
-                } else if self.t > 25.0 {
+                } else if self.t > 12.0 {
+                    // can't get to it: lose interest
                     self.set(State::Idle { dur: 2.0 });
                 }
             }
@@ -937,6 +950,41 @@ mod tests {
         for _ in 0..6000 {
             p.update(0.1, &c);
             assert!(!matches!(p.state, State::Play { .. }));
+        }
+    }
+
+    /// Toast and his toy together, like the game runs them. Returns (kicks, toy x at the end).
+    fn play_session(toast_x: f32, toy_x: f32, secs: f32, kind: crate::save::Toy, seed: u64) -> (u32, f32, Pet) {
+        use crate::toy::Plaything;
+        let mut p = Pet::new(toast_x, 800.0, 3, 10.0, 0.0, seed);
+        let mut toy = Plaything::new(kind, toy_x);
+        p.play();
+        let mut kicks = 0;
+        let mut t = 0.0;
+        while t < secs {
+            toy.update(0.033, ctx().area, 3);
+            let c = Ctx { toy: Some((toy.x, toy.moving())), ..ctx() };
+            for o in p.update(0.033, &c) {
+                if let Out::Kick { dir } = o {
+                    kicks += 1;
+                    toy.kick(dir as f32, 1.0, 3);
+                }
+            }
+            t += 0.033;
+        }
+        (kicks, toy.x, p)
+    }
+
+    #[test]
+    fn does_not_get_stuck_in_a_corner() {
+        use crate::save::Toy;
+        for kind in [Toy::Pig, Toy::Duck, Toy::Yarn, Toy::Toast] {
+            for (i, (toast_x, toy_x)) in [(400.0, 20.0), (1500.0, 1900.0), (1700.0, 1910.0), (10.0, 25.0), (900.0, 1000.0)].into_iter().enumerate() {
+                let (kicks, end, p) = play_session(toast_x, toy_x, 30.0, kind, 3 + i as u64 * 7);
+                assert!(kicks >= 2, "{:?} from {} / {}: only {} kicks", kind, toast_x, toy_x, kicks);
+                assert!(!matches!(p.state, State::Play { .. }), "{:?} still playing after 30 s", kind);
+                assert!(end > 100.0 && end < 1820.0, "{:?} from {} / {}: left in the corner at {}", kind, toast_x, toy_x, end);
+            }
         }
     }
 
