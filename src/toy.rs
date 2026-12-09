@@ -103,7 +103,7 @@ impl Plaything {
         let f = match self.kind {
             // rolls
             Toy::Yarn => ((self.roll / 12.0).floor() as i64).rem_euclid(2) as usize,
-            // tumbles end over end in the air, lands butter side up (it's a toy)
+            // tumbles end over end in the air, always lands face up
             Toy::Toast if self.hop > 0.0 => ((self.anim / 0.08) as usize) % 2,
             Toy::Toast => 0,
             // trots / waddles while it slides

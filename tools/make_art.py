@@ -405,15 +405,13 @@ def pig(frame):
 
 
 def toast(frame):
-    """A buttered slice of toast. Frame 1 is flipped edge-on mid-air."""
+    """A plain slice of toast. Frame 1 is flipped edge-on mid-air."""
     t = Canvas(11, 11)
     if frame == 0:
         t.ellipse(3.0, 3.6, 2.7, 2.5, "t"); t.ellipse(7.5, 3.6, 2.7, 2.5, "t")
         t.rect(1, 4, 9, 9, "t")
         t.ellipse(3.1, 4.0, 1.7, 1.5, "y"); t.ellipse(7.4, 4.0, 1.7, 1.5, "y")
         t.rect(2, 4, 8, 8, "y")
-        t.rect(4, 5, 6, 7, "Y")  # butter
-        t.set(4, 5, "C")
     else:
         t.rect(0, 7, 10, 9, "t")
         t.rect(1, 8, 9, 8, "y")
