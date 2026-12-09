@@ -165,6 +165,9 @@ pub struct Game {
     fullscreen: bool,
     rng: u64,
     pub peek: Option<Peek>,
+    /// what the pot and mini timer last drew (skip redrawing when nothing changed)
+    garden_key: u64,
+    mini_key: u64,
     /// seconds until the next unprompted peek
     peek_wait: f32,
     /// seconds until Toast may peek again to say he's hungry
@@ -204,6 +207,8 @@ impl Game {
             fullscreen: false,
             rng: seed | 1,
             peek: None,
+            garden_key: u64::MAX,
+            mini_key: u64::MAX,
             peek_wait: 120.0,
             hungry_wait: 600.0,
             quit: false,
@@ -515,7 +520,9 @@ impl Game {
         self.goose.on_top = !discreet || self.peek.is_some() || matches!(self.pet.state, State::Held | State::Fall { .. });
         self.garden.on_top = !discreet;
 
-        self.pet.draw(&mut self.goose.canvas, self.save.hat);
+        if show {
+            self.pet.draw(&mut self.goose.canvas, self.save.hat);
+        }
         let offset = self.peek_offset();
         (self.goose.x, self.goose.y) = (self.pet.x as i32, self.pet.y as i32 + offset);
         if offset > 0 {
@@ -524,19 +531,26 @@ impl Game {
             let w = self.goose.canvas.w;
             self.goose.canvas.fill(0, visible_rows, w, CH - visible_rows, 0);
         }
-        garden::draw(&mut self.garden.canvas, &self.pomo, self.harvested, self.save.tomatoes, self.save.golden);
+        let key = garden::key(&self.pomo, self.harvested, self.save.tomatoes, self.save.golden);
+        if show && key != self.garden_key {
+            self.garden_key = key;
+            garden::draw(&mut self.garden.canvas, &self.pomo, self.harvested, self.save.tomatoes, self.save.golden);
+        }
         (self.garden.x, self.garden.y) = (gx, gy);
 
         self.toy.visible = show && self.plaything.is_some();
         self.toy.on_top = !discreet;
-        if let Some(t) = &self.plaything {
+        if let Some(t) = self.plaything.as_ref().filter(|_| show) {
             t.draw(&mut self.toy.canvas);
             (self.toy.x, self.toy.y) = t.pos(self.area, s);
         }
 
         self.mini.visible = cfg!(not(target_os = "macos")) && self.save.mini && (discreet || self.save.hidden) && !self.fullscreen;
         if self.mini.visible {
-            garden::draw_mini(&mut self.mini.canvas, &self.pomo, self.save.tomatoes, self.save.golden);
+            if key != self.mini_key {
+                self.mini_key = key;
+                garden::draw_mini(&mut self.mini.canvas, &self.pomo, self.save.tomatoes, self.save.golden);
+            }
             (self.mini.x, self.mini.y) = self.mini_pos();
         }
         if let Drag::Tomato { .. } = self.drag {
@@ -1214,6 +1228,27 @@ mod tests {
         run(&p, &mut g, 61);
         assert_eq!(g.save.toy, Toy::Pig);
         assert!(g.plaything.is_some());
+    }
+
+    #[test]
+    #[ignore]
+    fn bench_ticks() {
+        for (label, discreet, toy) in [("normal", false, false), ("discreet", true, false), ("toy out", false, true)] {
+            let p = Fake::new();
+            let mut g = game(&p);
+            g.save.sessions_total = 40;
+            g.save.discreet = discreet;
+            if toy { g.command(&p, ID_TOY_BASE + Toy::Pig as usize); }
+            g.command(&p, ID_START);
+            let n = 200_000;
+            let t0 = std::time::Instant::now();
+            for _ in 0..n {
+                p.advance(100);
+                g.tick(&p);
+            }
+            let ns = t0.elapsed().as_nanos() as f64 / n as f64;
+            eprintln!("{label}: {:.2} us per tick", ns / 1000.0);
+        }
     }
 
     #[test]

@@ -416,6 +416,30 @@ mod tests {
         assert_eq!(Save::parse(&s.serialize()), s);
     }
 
+    /// A save written by v1.2 must load with nothing lost, and pick up sensible defaults
+    /// for everything new.
+    #[test]
+    fn v1_2_save_upgrades_cleanly() {
+        let old = "version=1\nfocus_min=50\nbreak_min=10\nlong_break_min=20\nlong_every=4\nauto_break=1\nauto_focus=0\n\
+                   sessions_total=23\nsessions_today=2\ntoday=20261208\nbest_day=7\ntomatoes=4\ngolden=1\neaten=31\n\
+                   hunger=44.0\nannoy=12.5\nhat=3\nsound=0\nsize=4\ngarden_x=1500\ngarden_y=-2147483648\n\
+                   last_seen=1797000000\nhidden=0\n";
+        let s = Save::parse(old);
+        assert_eq!((s.settings.focus_min, s.settings.break_min, s.settings.long_break_min), (50, 10, 20));
+        assert_eq!((s.sessions_total, s.sessions_today, s.today, s.best_day), (23, 2, 20261208, 7));
+        assert_eq!((s.tomatoes, s.golden, s.eaten), (4, 1, 31));
+        assert_eq!((s.hat, s.sound, s.size, s.garden_x), (Hat::Beanie, false, 4, 1500));
+        assert_eq!((s.hunger, s.annoy, s.last_seen), (44.0, 12.5, 1797000000));
+        // new in 1.3
+        assert_eq!(s.bond, 31 * 3 + 23 * 2, "friendship starts from the history you already have");
+        assert_eq!(bond_level(s.bond), BOND_BUDDY);
+        assert!(!s.discreet && s.mini);
+        assert_eq!((s.goal, s.streak, s.trinkets, s.toy), (4, 0, 0, Toy::None));
+        assert!(s.toy_unlocked(Toy::Pig), "unlocks are worked out from sessions, so they carry over");
+        // and it survives the round trip through the new format
+        assert_eq!(Save::parse(&s.serialize()), s);
+    }
+
     #[test]
     fn old_saves_get_bond_from_history() {
         let s = Save::parse("sessions_total=10\neaten=5\n");

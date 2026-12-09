@@ -19,6 +19,14 @@ pub fn stage(p: &Pomodoro, harvested: bool) -> usize {
     }
 }
 
+/// Everything the pot and the mini timer show. They're only redrawn when this changes.
+pub fn key(p: &Pomodoro, harvested: bool, tomatoes: u32, golden: u32) -> u64 {
+    let secs = p.remaining_ms.div_ceil(1000);
+    (p.phase as u64) | (p.running as u64) << 2 | (harvested as u64) << 3 | (tomatoes.min(999) as u64) << 4
+        | (golden.min(999) as u64) << 14
+        | secs << 24
+}
+
 const INK: u32 = 0xFF2B2634;
 const GREY: u32 = 0xFF8C8794;
 const BLUE: u32 = 0xFF3A68C8;

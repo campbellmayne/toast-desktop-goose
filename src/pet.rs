@@ -424,15 +424,9 @@ impl Pet {
                     // flick it the way he's facing, unless that would just send it into the
                     // screen edge: then he scoops it back out towards the middle
                     let room = 180.0 * s;
-                    let dir = if right && toy_x > ctx.area.2 as f32 - room {
-                        -1
-                    } else if !right && toy_x < ctx.area.0 as f32 + room {
-                        1
-                    } else if right {
-                        1
-                    } else {
-                        -1
-                    };
+                    let forward = if right { 1 } else { -1 };
+                    let wall_ahead = if right { toy_x > ctx.area.2 as f32 - room } else { toy_x < ctx.area.0 as f32 + room };
+                    let dir = if wall_ahead { -forward } else { forward };
                     out.push(Out::Kick { dir });
                     if kicks <= 1 {
                         self.hearts = 1.2;
