@@ -13,7 +13,7 @@ use objc2::{define_class, msg_send, sel, AnyThread, DefinedClass, MainThreadMark
 use objc2_app_kit::{
     NSApplication, NSApplicationActivationPolicy, NSBackingStoreType, NSBitmapImageRep, NSColor, NSControlStateValueOff,
     NSControlStateValueOn, NSDeviceRGBColorSpace, NSEvent, NSImage, NSMenu, NSMenuDelegate, NSMenuItem, NSPanel, NSScreen,
-    NSSound, NSStatusBar, NSStatusItem, NSVariableStatusItemLength, NSView, NSWindowCollectionBehavior, NSWindowStyleMask,
+    NSSound, NSStatusBar, NSStatusItem, NSVariableStatusItemLength, NSView, NSWindowCollectionBehavior, NSWindowOcclusionState, NSWindowStyleMask,
 };
 use objc2_foundation::{ns_string, NSData, NSObject, NSObjectProtocol, NSPoint, NSRect, NSSize, NSString, NSTimer};
 
@@ -42,6 +42,8 @@ struct Mac {
     mtm: MainThreadMarker,
     /// keep playing sounds alive
     sounds: RefCell<Vec<Retained<NSSound>>>,
+    /// Toast's own panel, for checking whether you can see him
+    goose: RefCell<Option<Retained<NSPanel>>>,
 }
 
 impl Mac {
@@ -101,6 +103,11 @@ impl Platform for Mac {
             }
             v.push(snd);
         }
+    }
+
+    fn shows_toast_at(&self, _x: i32, _y: i32) -> bool {
+        // macOS only says whether any of the panel is showing, which is close enough
+        self.goose.borrow().as_ref().map(|p| p.occlusionState().contains(NSWindowOcclusionState::Visible)).unwrap_or(false)
     }
 
     fn notify(&self, _title: &str, _text: &str) {
@@ -484,7 +491,7 @@ pub fn run() {
     let app = NSApplication::sharedApplication(mtm);
     app.setActivationPolicy(NSApplicationActivationPolicy::Accessory);
 
-    let os = Mac { start: Instant::now(), mtm, sounds: RefCell::new(Vec::new()) };
+    let os = Mac { start: Instant::now(), mtm, sounds: RefCell::new(Vec::new()), goose: RefCell::new(None) };
     let existing = os.save_path().and_then(|p| std::fs::read_to_string(p).ok());
     let mut save = existing.as_deref().map(Save::parse).unwrap_or_default();
     if existing.is_none() {
@@ -512,6 +519,7 @@ pub fn run() {
         interval: 0,
         last_title: String::new(),
     };
+    state.os.goose.replace(Some(state.goose.panel.clone()));
     STATE.with(|s| *s.borrow_mut() = Some(state));
     with_state(|s| {
         if fresh {

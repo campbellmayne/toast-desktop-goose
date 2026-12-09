@@ -47,6 +47,11 @@ pub trait Platform {
     fn fullscreen_busy(&self) -> bool {
         false
     }
+    /// Is Toast's own window the one you can see at this screen point? (false = something
+    /// covers him there, or we can't tell)
+    fn shows_toast_at(&self, _x: i32, _y: i32) -> bool {
+        false
+    }
     fn play(&self, s: Sound);
     fn notify(&self, title: &str, text: &str);
     fn autostart(&self) -> bool;
@@ -140,6 +145,9 @@ enum Drag {
 pub struct Peek {
     pub t: f32,
     pub dur: f32,
+    /// covered by a window: duck down and rise up from behind the taskbar. If you can
+    /// already see him he just stands up tall and looks around where he is.
+    pub rise: bool,
 }
 
 pub struct Game {
@@ -275,10 +283,10 @@ impl Game {
                     }
                 }
                 Out::Caught => {}
-                Out::Kick { dir } => {
+                Out::Kick { dir, big } => {
                     let s = self.scale();
                     if let Some(t) = self.plaything.as_mut() {
-                        t.kick(dir as f32, 1.0, s);
+                        t.kick(dir as f32, if big { 1.6 } else { 1.0 }, s);
                     }
                 }
             }
@@ -382,7 +390,7 @@ impl Game {
 
         if self.save.discreet {
             // pop up to deliver the news, then duck back down
-            if self.start_peek(6.0) {
+            if self.start_peek(p, 6.0) {
                 self.pet.hearts = 2.0;
             }
         } else {
@@ -416,13 +424,15 @@ impl Game {
     }
 
     /// Discreet mode: poke his head up over the windows for `dur` seconds.
-    fn start_peek(&mut self, dur: f32) -> bool {
+    fn start_peek(&mut self, p: &dyn Platform, dur: f32) -> bool {
         if !self.save.discreet || self.save.hidden || self.fullscreen || self.drag != Drag::None {
             return false;
         }
         if self.peek.is_some() || self.pet.peek(dur) {
             if self.peek.is_none() {
-                self.peek = Some(Peek { t: 0.0, dur });
+                let (hx, hy) = self.pet.head_point();
+                let rise = !p.shows_toast_at(hx, hy);
+                self.peek = Some(Peek { t: 0.0, dur, rise });
             }
             return true;
         }
@@ -431,7 +441,7 @@ impl Game {
 
     /// Pixels to push the goose window down while peeking (0 when not peeking).
     fn peek_offset(&self) -> i32 {
-        let Some(pk) = self.peek else { return 0 };
+        let Some(pk) = self.peek.filter(|pk| pk.rise) else { return 0 };
         let s = self.scale();
         let (hidden, up) = (CH * s, (CH - PEEK_ROWS) * s);
         let k = (pk.t / PEEK_RISE).min((pk.dur - pk.t) / PEEK_RISE).clamp(0.0, 1.0);
@@ -475,7 +485,7 @@ impl Game {
             Some(Event::FocusDone) => self.session_done(p),
             Some(Event::BreakDone) => {
                 self.play(p, Sound::Honk);
-                if self.start_peek(4.0) {
+                if self.start_peek(p, 4.0) {
                     self.pet.show(Bubble::Honk, 1.5);
                 }
                 p.notify("Break's over", "Ready for another focus session? Toast is.");
@@ -511,7 +521,7 @@ impl Game {
         let outs = self.pet.update(dt, &ctx);
         let muted = self.quiet();
         self.handle_as(p, outs, muted);
-        self.update_peek(dt, &ctx);
+        self.update_peek(p, dt, &ctx);
 
         let show = !self.save.hidden && !self.fullscreen;
         self.goose.visible = show;
@@ -564,7 +574,7 @@ impl Game {
     }
 
     /// Discreet mode: run the current peek, and start new ones now and then.
-    fn update_peek(&mut self, dt: f32, ctx: &Ctx) {
+    fn update_peek(&mut self, p: &dyn Platform, dt: f32, ctx: &Ctx) {
         if let Some(pk) = self.peek.as_mut() {
             pk.t += dt;
             if pk.t >= pk.dur || !matches!(self.pet.state, State::Peek { .. }) {
@@ -583,7 +593,7 @@ impl Game {
         }
         if self.pet.hunger >= 75.0 && self.hungry_wait <= 0.0 && !ctx.focus {
             self.hungry_wait = 900.0;
-            if self.start_peek(5.0) {
+            if self.start_peek(p, 5.0) {
                 self.pet.show(Bubble::Hungry, 4.0);
                 self.peek_wait = self.peek_wait.max(120.0);
             }
@@ -591,7 +601,7 @@ impl Game {
             // a quick look around: rarely while you focus, more often otherwise
             self.peek_wait = if ctx.focus { 900.0 + self.rand() * 900.0 } else { 240.0 + self.rand() * 300.0 };
             let d = 3.0 + self.rand() * 2.5;
-            self.start_peek(d);
+            self.start_peek(p, d);
         }
     }
 
@@ -965,11 +975,12 @@ mod tests {
         sounds: RefCell<Vec<Sound>>,
         notes: RefCell<Vec<String>>,
         auto: Cell<bool>,
+        visible: Cell<bool>,
     }
 
     impl Fake {
         fn new() -> Fake {
-            Fake { t: Cell::new(1000), cursor: Cell::new((100, 100)), sounds: RefCell::default(), notes: RefCell::default(), auto: Cell::new(false) }
+            Fake { t: Cell::new(1000), cursor: Cell::new((100, 100)), sounds: RefCell::default(), notes: RefCell::default(), auto: Cell::new(false), visible: Cell::new(false) }
         }
         fn advance(&self, ms: u64) {
             self.t.set(self.t.get() + ms);
@@ -1003,6 +1014,9 @@ mod tests {
         }
         fn save_path(&self) -> Option<std::path::PathBuf> {
             None
+        }
+        fn shows_toast_at(&self, _x: i32, _y: i32) -> bool {
+            self.visible.get()
         }
     }
 
@@ -1137,6 +1151,24 @@ mod tests {
         assert!(quiet_until_peek, "no honks while hidden");
         run(&p, &mut g, 8);
         assert!(g.peek.is_none() && !g.goose.on_top, "ducks back down");
+    }
+
+    #[test]
+    fn peek_does_not_duck_when_you_can_already_see_him() {
+        let p = Fake::new();
+        p.visible.set(true);
+        let mut g = game(&p);
+        g.command(&p, ID_DISCREET);
+        g.command(&p, ID_START);
+        let ground = g.pet.ground(g.area) as i32;
+        for _ in 0..620 {
+            p.advance(100);
+            g.tick(&p);
+            if g.peek.is_some() {
+                assert_eq!(g.goose.y, ground, "stays where he is, no vanishing");
+            }
+        }
+        assert_eq!(g.save.sessions_total, 1);
     }
 
     #[test]

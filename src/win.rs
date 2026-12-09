@@ -169,6 +169,8 @@ fn is_work_window(hwnd: HWND) -> bool {
 struct Win {
     main: HWND,
     icon: HICON,
+    /// Toast's own window, for checking whether you can see him
+    goose: std::cell::Cell<HWND>,
 }
 
 const RUN_KEY: &str = "Software\\Microsoft\\Windows\\CurrentVersion\\Run";
@@ -194,6 +196,10 @@ impl Platform for Win {
         let mut st = unsafe { zeroed() };
         unsafe { GetLocalTime(&mut st) };
         (st.wYear as u32 * 10000 + st.wMonth as u32 * 100 + st.wDay as u32, st.wHour as u32)
+    }
+    fn shows_toast_at(&self, x: i32, y: i32) -> bool {
+        let g = self.goose.get();
+        !g.is_null() && unsafe { WindowFromPoint(POINT { x, y }) } == g
     }
     fn fullscreen_busy(&self) -> bool {
         let mut s: QUERY_USER_NOTIFICATION_STATE = 0;
@@ -513,7 +519,7 @@ pub fn run() {
         make_class(&sprite_c, Some(sprite_proc), icon);
         let main = CreateWindowExW(0, main_c.as_ptr(), wide("Toast").as_ptr(), 0, 0, 0, 0, 0, HWND_MESSAGE, null_mut(), hinst, null());
 
-        let os = Win { main, icon };
+        let os = Win { main, icon, goose: std::cell::Cell::new(null_mut()) };
         let existing = os.save_path().and_then(|p| std::fs::read_to_string(p).ok());
         let mut save = existing.as_deref().map(Save::parse).unwrap_or_default();
         if existing.is_none() {
@@ -538,6 +544,7 @@ pub fn run() {
             tray_msg: RegisterWindowMessageW(wide("TaskbarCreated").as_ptr()),
             os,
         };
+        app.os.goose.set(app.goose.hwnd);
         APP.with(|a| *a.borrow_mut() = Some(app));
         with_app(|a| a.tick());
 

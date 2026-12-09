@@ -4,6 +4,10 @@
 
 **macOS 11+ (Apple silicon and Intel):** download `Toast.dmg`, open it and drag Toast into Applications. The first time, **right-click Toast.app → Open → Open**, because it isn't notarised by Apple. If macOS still blocks it, go to System Settings → Privacy & Security and click **Open Anyway**.
 
+**Fixed in 1.3.1**
+- Discreet mode: when you can already see Toast on the desktop, he no longer vanishes and pops back up to peek. He just stands tall and looks around.
+- Toys: Toast sends toys back towards the middle of the screen instead of pushing them into the corners.
+
 **New in 1.3**
 - Discreet mode (right-click → Discreet mode): Toast stays behind your windows and pokes his head up from behind the taskbar now and then, including when a session ends or he's hungry. On Windows a small timer pill stays in view; click it to start or pause, and drag it anywhere.
 - Toys: a little pig, squeaky duck and ball of yarn unlock as you focus. Toast plays with them on the taskbar, and you can click a toy to send it flying.

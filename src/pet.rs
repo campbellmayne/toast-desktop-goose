@@ -52,8 +52,8 @@ pub enum Out {
     Steal,
     /// caught the mouse cursor
     Caught,
-    /// flicked the toy with his beak (-1 left, 1 right)
-    Kick { dir: i8 },
+    /// flicked the toy with his beak (-1 left, 1 right); `big` = a proper wallop
+    Kick { dir: i8, big: bool },
 }
 
 /// What Toast can see of the world this tick (screen pixels).
@@ -119,6 +119,13 @@ impl Pet {
 
     pub fn size(&self) -> (i32, i32) {
         (CW * self.scale, CH * self.scale)
+    }
+
+    /// Screen point in the middle of Toast's head.
+    pub fn head_point(&self) -> (i32, i32) {
+        let s = self.scale;
+        let hx = if self.right { GX + 27 } else { CW - 1 - (GX + 27) };
+        (self.x as i32 + hx * s, self.y as i32 + (GY + 10) * s)
     }
 
     /// Screen rectangle of the goose body (for dropping tomatoes on him).
@@ -421,13 +428,20 @@ impl Pet {
                 self.stepping = (self.x - before).abs() > 0.01;
                 self.right = right;
                 if there && !rolling && self.t > 0.5 {
-                    // flick it the way he's facing, unless that would just send it into the
-                    // screen edge: then he scoops it back out towards the middle
-                    let room = 180.0 * s;
+                    // flick it the way he's facing while there's plenty of room ahead; once
+                    // it's in the outer part of the screen, always send it back towards the
+                    // middle so it never ends up pinned in a corner
+                    let (l, r) = (ctx.area.0 as f32, ctx.area.2 as f32);
+                    let pos = (toy_x - l) / (r - l).max(1.0);
                     let forward = if right { 1 } else { -1 };
-                    let wall_ahead = if right { toy_x > ctx.area.2 as f32 - room } else { toy_x < ctx.area.0 as f32 + room };
-                    let dir = if wall_ahead { -forward } else { forward };
-                    out.push(Out::Kick { dir });
+                    let (dir, big) = if pos < 0.35 {
+                        (1, pos < 0.2)
+                    } else if pos > 0.65 {
+                        (-1, pos > 0.8)
+                    } else {
+                        (forward, false)
+                    };
+                    out.push(Out::Kick { dir, big });
                     if kicks <= 1 {
                         self.hearts = 1.2;
                         self.set(State::Happy { dur: 1.2 });
@@ -923,7 +937,7 @@ mod tests {
         let c = Ctx { toy: Some((900.0, false)), ..ctx() };
         p.play();
         let out = run(&mut p, &c, 15.0);
-        let kick = out.iter().find_map(|o| if let Out::Kick { dir } = o { Some(*dir) } else { None });
+        let kick = out.iter().find_map(|o| if let Out::Kick { dir, .. } = o { Some(*dir) } else { None });
         assert_eq!(kick, Some(1), "walks over and flicks it to the right");
         let beak = p.x + (BEAK_X * 3) as f32;
         assert!((beak - 900.0).abs() < 30.0, "beak at the toy: {}", beak);
@@ -959,14 +973,43 @@ mod tests {
             toy.update(0.033, ctx().area, 3);
             let c = Ctx { toy: Some((toy.x, toy.moving())), ..ctx() };
             for o in p.update(0.033, &c) {
-                if let Out::Kick { dir } = o {
+                if let Out::Kick { dir, big } = o {
                     kicks += 1;
-                    toy.kick(dir as f32, 1.0, 3);
+                    toy.kick(dir as f32, if big { 1.6 } else { 1.0 }, 3);
                 }
             }
             t += 0.033;
         }
         (kicks, toy.x, p)
+    }
+
+    #[test]
+    fn keeps_toys_away_from_the_corners_over_a_long_game() {
+        use crate::save::Toy;
+        use crate::toy::Plaything;
+        for kind in [Toy::Pig, Toy::Duck, Toy::Yarn, Toy::Toast] {
+            let mut p = Pet::new(1500.0, 800.0, 3, 10.0, 0.0, 5);
+            let mut toy = Plaything::new(kind, 1850.0);
+            let (mut near, mut total) = (0, 0);
+            for i in 0..(20 * 60 * 30) {
+                if !matches!(p.state, State::Play { .. }) && i % 300 == 0 {
+                    p.play();
+                }
+                toy.update(0.033, ctx().area, 3);
+                let c = Ctx { toy: Some((toy.x, toy.moving())), ..ctx() };
+                for o in p.update(0.033, &c) {
+                    if let Out::Kick { dir, big } = o {
+                        toy.kick(dir as f32, if big { 1.6 } else { 1.0 }, 3);
+                    }
+                }
+                total += 1;
+                if toy.x < 1920.0 * 0.12 || toy.x > 1920.0 * 0.88 {
+                    near += 1;
+                }
+            }
+            let pct = near as f32 * 100.0 / total as f32;
+            assert!(pct < 5.0, "{:?} spent {:.0}% of the time in a corner", kind, pct);
+        }
     }
 
     #[test]
