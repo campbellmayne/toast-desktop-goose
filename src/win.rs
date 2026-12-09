@@ -51,6 +51,8 @@ struct Layer {
     last: Vec<u32>,
     pos: (i32, i32),
     visible: bool,
+    /// current z-order band: Some(true) = topmost, Some(false) = behind the active window
+    on_top: Option<bool>,
 }
 
 impl Layer {
@@ -67,6 +69,7 @@ impl Layer {
             last: vec![1; (w * h) as usize],
             pos: (i32::MIN, i32::MIN),
             visible: false,
+            on_top: None,
         }
     }
 
@@ -105,6 +108,10 @@ impl Layer {
         if !s.visible {
             return;
         }
+        if self.on_top != Some(s.on_top) {
+            self.on_top = Some(s.on_top);
+            self.restack();
+        }
         self.set_scale(scale);
         let (w, h) = (self.w * scale, self.h * scale);
         if s.canvas.px != self.last {
@@ -126,8 +133,36 @@ impl Layer {
         }
     }
 
-    fn topmost(&self) {
-        unsafe { SetWindowPos(self.hwnd, HWND_TOPMOST, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE) };
+    /// Re-apply the z-order: above everything, or just behind the window you're using.
+    fn restack(&self) {
+        let flags = SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE;
+        unsafe {
+            if self.on_top != Some(false) {
+                SetWindowPos(self.hwnd, HWND_TOPMOST, 0, 0, 0, 0, flags);
+                return;
+            }
+            SetWindowPos(self.hwnd, HWND_NOTOPMOST, 0, 0, 0, 0, flags);
+            let fg = GetForegroundWindow();
+            if is_work_window(fg) {
+                SetWindowPos(self.hwnd, fg, 0, 0, 0, 0, flags);
+            }
+        }
+    }
+}
+
+/// A normal app window we can tuck Toast behind (not the desktop, taskbar, a topmost window or Toast).
+fn is_work_window(hwnd: HWND) -> bool {
+    if hwnd.is_null() {
+        return false;
+    }
+    unsafe {
+        if GetWindowLongW(hwnd, GWL_EXSTYLE) as u32 & WS_EX_TOPMOST != 0 {
+            return false;
+        }
+        let mut buf = [0u16; 32];
+        let n = GetClassNameW(hwnd, buf.as_mut_ptr(), buf.len() as i32).max(0) as usize;
+        let class = String::from_utf16_lossy(&buf[..n]);
+        !matches!(class.as_str(), "Progman" | "WorkerW" | "Shell_TrayWnd" | "Shell_SecondaryTrayWnd" | "ToastMain" | "ToastSprite")
     }
 }
 
@@ -151,6 +186,9 @@ impl Platform for Win {
         let mut r: RECT = unsafe { zeroed() };
         unsafe { SystemParametersInfoW(SPI_GETWORKAREA, 0, &mut r as *mut _ as *mut c_void, 0) };
         (r.left, r.top, r.right, r.bottom)
+    }
+    fn screen(&self) -> (i32, i32, i32, i32) {
+        unsafe { (0, 0, GetSystemMetrics(SM_CXSCREEN), GetSystemMetrics(SM_CYSCREEN)) }
     }
     fn local_time(&self) -> (u32, u32) {
         let mut st = unsafe { zeroed() };
@@ -236,8 +274,12 @@ struct App {
     goose: Layer,
     garden: Layer,
     tomato: Layer,
+    mini: Layer,
+    toy: Layer,
     interval: u32,
     since_top: u64,
+    since_fg: u64,
+    last_fg: HWND,
     since_tray: u64,
     last_tip: String,
     tray_msg: u32,
@@ -271,12 +313,28 @@ impl App {
         self.goose.present(&self.game.goose, s);
         self.garden.present(&self.game.garden, s);
         self.tomato.present(&self.game.tomato, s);
+        self.mini.present(&self.game.mini, self.game.mini_scale());
+        self.toy.present(&self.game.toy, s);
 
         let now = self.os.now_ms();
-        if now - self.since_top > 5000 && self.game.goose.visible {
+        let layers = [&self.goose, &self.garden, &self.mini, &self.toy];
+        if now - self.since_top > 5000 {
+            // other apps can push themselves above us: stay on top where we should be
             self.since_top = now;
-            self.goose.topmost();
-            self.garden.topmost();
+            for l in layers.iter().filter(|l| l.visible && l.on_top == Some(true)) {
+                l.restack();
+            }
+        }
+        if now - self.since_fg > 500 {
+            // discreet: when you switch windows, slip in behind the new one
+            self.since_fg = now;
+            let fg = unsafe { GetForegroundWindow() };
+            if fg != self.last_fg {
+                self.last_fg = fg;
+                for l in layers.iter().filter(|l| l.visible && l.on_top == Some(false)) {
+                    l.restack();
+                }
+            }
         }
         if now - self.since_tray > 1000 {
             self.since_tray = now;
@@ -371,12 +429,22 @@ unsafe extern "system" fn main_proc(hwnd: HWND, msg: u32, wp: WPARAM, lp: LPARAM
 unsafe extern "system" fn sprite_proc(hwnd: HWND, msg: u32, wp: WPARAM, lp: LPARAM) -> LRESULT {
     match msg {
         WM_MOUSEACTIVATE => MA_NOACTIVATE as LRESULT,
+        WM_CLOSE => {
+            // asked to close (e.g. the installer updating Toast): save, then quit cleanly
+            with_app(|a| a.game.write_save(&a.os));
+            PostQuitMessage(0);
+            0
+        }
         WM_LBUTTONDOWN => {
             let y = ((lp >> 16) & 0xFFFF) as i16 as i32;
             SetCapture(hwnd);
             with_app(|a| {
                 if hwnd == a.goose.hwnd {
                     a.game.goose_down(&a.os);
+                } else if hwnd == a.mini.hwnd {
+                    a.game.mini_down(&a.os);
+                } else if hwnd == a.toy.hwnd {
+                    a.game.toy_down(&a.os);
                 } else {
                     let ly = y / a.game.scale().max(1);
                     a.game.garden_down(&a.os, ly);
@@ -459,8 +527,12 @@ pub fn run() {
             goose: Layer::new(make_layered(&sprite_c, false), crate::pet::CW, crate::pet::CH),
             garden: Layer::new(make_layered(&sprite_c, false), crate::garden::GW, crate::garden::GH),
             tomato: Layer::new(make_layered(&sprite_c, true), 11, 11),
+            mini: Layer::new(make_layered(&sprite_c, false), crate::garden::MW, crate::garden::MH),
+            toy: Layer::new(make_layered(&sprite_c, false), crate::toy::TW, crate::toy::TH),
             interval: 0,
             since_top: 0,
+            since_fg: 0,
+            last_fg: null_mut(),
             since_tray: 0,
             last_tip: String::new(),
             tray_msg: RegisterWindowMessageW(wide("TaskbarCreated").as_ptr()),

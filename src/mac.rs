@@ -22,6 +22,21 @@ use crate::save::Save;
 
 const LAUNCH_AGENT: &str = "com.toast.desktopgoose";
 
+/// NSStatusWindowLevel: above the Dock and every app window.
+const LEVEL_ON_TOP: isize = 25;
+/// kCGDesktopIconWindowLevelKey
+const DESKTOP_ICON_LEVEL_KEY: i32 = 18;
+
+#[link(name = "CoreGraphics", kind = "framework")]
+extern "C" {
+    fn CGWindowLevelForKey(key: i32) -> i32;
+}
+
+/// Just above the desktop icons: behind every app window (discreet mode).
+fn level_behind() -> isize {
+    unsafe { CGWindowLevelForKey(DESKTOP_ICON_LEVEL_KEY) as isize + 1 }
+}
+
 struct Mac {
     start: Instant,
     mtm: MainThreadMarker,
@@ -135,7 +150,7 @@ fn xml(s: &str) -> String {
 // ---------------------------------------------------------------- Cocoa classes
 
 pub struct ViewIvars {
-    /// 0 = goose, 1 = garden, 2 = tomato
+    /// 0 = goose, 1 = garden, 2 = tomato, 3 = toy
     kind: u8,
 }
 
@@ -159,6 +174,8 @@ define_class!(
             with_state(|s| {
                 if kind == 0 {
                     s.game.goose_down(&s.os);
+                } else if kind == 3 {
+                    s.game.toy_down(&s.os);
                 } else {
                     let ly = (y / s.game.scale().max(1) as f64) as i32;
                     s.game.garden_down(&s.os, ly);
@@ -284,6 +301,7 @@ struct Sprite {
     last: Vec<u32>,
     pos: (i32, i32),
     visible: bool,
+    on_top: Option<bool>,
 }
 
 impl Sprite {
@@ -300,7 +318,7 @@ impl Sprite {
         panel.setOpaque(false);
         panel.setBackgroundColor(Some(&NSColor::clearColor()));
         panel.setHasShadow(false);
-        panel.setLevel(25); // NSStatusWindowLevel: above the Dock
+        panel.setLevel(LEVEL_ON_TOP);
         panel.setFloatingPanel(true);
         panel.setHidesOnDeactivate(false);
         panel.setCollectionBehavior(
@@ -318,7 +336,7 @@ impl Sprite {
             unsafe { layer.setMagnificationFilter(objc2_quartz_core::kCAFilterNearest) };
         }
         panel.setContentView(Some(&view));
-        Sprite { panel, view, w, h, scale: 0, last: vec![1; (w * h) as usize], pos: (i32::MIN, i32::MIN), visible: false }
+        Sprite { panel, view, w, h, scale: 0, last: vec![1; (w * h) as usize], pos: (i32::MIN, i32::MIN), visible: false, on_top: None }
     }
 
     fn present(&mut self, s: &Surface, scale: i32, screen_h: f64) {
@@ -332,6 +350,11 @@ impl Sprite {
         }
         if !s.visible {
             return;
+        }
+        if self.on_top != Some(s.on_top) {
+            self.on_top = Some(s.on_top);
+            self.panel.setLevel(if s.on_top { LEVEL_ON_TOP } else { level_behind() });
+            self.panel.orderFrontRegardless();
         }
         let (pw, ph) = ((self.w * scale) as f64, (self.h * scale) as f64);
         if scale != self.scale || self.pos != (s.x, s.y) {
@@ -391,6 +414,7 @@ struct State {
     goose: Sprite,
     garden: Sprite,
     tomato: Sprite,
+    toy: Sprite,
     status: Retained<NSStatusItem>,
     handler: Retained<Handler>,
     timer: Option<Retained<NSTimer>>,
@@ -430,6 +454,7 @@ impl State {
         self.goose.present(&self.game.goose, s, h);
         self.garden.present(&self.game.garden, s, h);
         self.tomato.present(&self.game.tomato, s, h);
+        self.toy.present(&self.game.toy, s, h);
 
         let t = self.game.status_text();
         let title = if t.is_empty() { "🪿".to_string() } else { format!("🍅 {}", t) };
@@ -478,6 +503,7 @@ pub fn run() {
         goose: Sprite::new(mtm, 0, crate::pet::CW, crate::pet::CH),
         garden: Sprite::new(mtm, 1, crate::garden::GW, crate::garden::GH),
         tomato: Sprite::new(mtm, 2, 11, 11),
+        toy: Sprite::new(mtm, 3, crate::toy::TW, crate::toy::TH),
         os,
         game,
         status,

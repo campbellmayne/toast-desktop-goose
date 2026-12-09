@@ -19,6 +19,14 @@ pub fn stage(p: &Pomodoro, harvested: bool) -> usize {
     }
 }
 
+/// Everything the pot and the mini timer show. They're only redrawn when this changes.
+pub fn key(p: &Pomodoro, harvested: bool, tomatoes: u32, golden: u32) -> u64 {
+    let secs = p.remaining_ms.div_ceil(1000);
+    (p.phase as u64) | (p.running as u64) << 2 | (harvested as u64) << 3 | (tomatoes.min(999) as u64) << 4
+        | (golden.min(999) as u64) << 14
+        | secs << 24
+}
+
 const INK: u32 = 0xFF2B2634;
 const GREY: u32 = 0xFF8C8794;
 const BLUE: u32 = 0xFF3A68C8;
@@ -70,6 +78,45 @@ pub fn draw(c: &mut Canvas, p: &Pomodoro, harvested: bool, tomatoes: u32, golden
     }
 }
 
+/// Mini timer pill size (logical pixels).
+pub const MW: i32 = 45;
+pub const MH: i32 = 13;
+const TRACK: u32 = 0xFFD0CBC4;
+const RED: u32 = 0xFFE2342C;
+
+/// The small always-on-top timer shown in discreet mode.
+pub fn draw_mini(c: &mut Canvas, p: &Pomodoro, tomatoes: u32, golden: u32) {
+    c.clear();
+    c.fill(1, 0, MW - 2, MH, EDGE);
+    c.fill(0, 1, MW, MH - 2, EDGE);
+    c.fill(1, 1, MW - 2, MH - 2, LABEL);
+    let icon = if p.phase == Phase::Idle && tomatoes == 0 && golden > 0 { GOLDEN } else { TOMATO };
+    c.blit(icon, 2, 1, false);
+    let (tx, tw) = (14, MW - 16);
+    let (text, col) = match (p.phase, p.running) {
+        (Phase::Idle, _) if tomatoes + golden > 0 => (format!("x{}", (tomatoes + golden).min(99)), INK),
+        (Phase::Idle, _) => (String::new(), GREY),
+        (_, false) => (p.clock(), GREY),
+        (Phase::Focus, true) => (p.clock(), INK),
+        _ => (p.clock(), BLUE),
+    };
+    if text.is_empty() {
+        c.fill(tx + tw / 2 - 6, 5, 5, 1, GREY);
+        c.fill(tx + tw / 2 + 2, 5, 5, 1, GREY);
+    } else {
+        let w = text_width(&text);
+        c.text(&text, tx + (tw - w) / 2, 3, col);
+    }
+    // progress bar
+    if p.phase != Phase::Idle {
+        let bw = tw - 2;
+        c.fill(tx + 1, 9, bw, 2, TRACK);
+        let done = (p.progress().clamp(0.0, 1.0) * bw as f32) as i32;
+        let bar = if p.phase == Phase::Focus { RED } else { BLUE };
+        c.fill(tx + 1, 9, done, 2, if p.running { bar } else { GREY });
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -96,5 +143,13 @@ mod tests {
         p.start_focus();
         draw(&mut c, &p, true, 123, 7);
         assert!(c.px.iter().any(|&x| x != 0));
+        let mut m = Canvas::new(MW, MH);
+        draw_mini(&mut m, &p, 0, 0);
+        let before = m.px.clone();
+        p.tick(5 * 60_000);
+        draw_mini(&mut m, &p, 0, 0);
+        assert_ne!(before, m.px, "the pill shows the time and progress");
+        p.stop();
+        draw_mini(&mut m, &p, 3, 1);
     }
 }

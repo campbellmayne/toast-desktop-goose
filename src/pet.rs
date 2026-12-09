@@ -2,7 +2,7 @@
 
 use crate::atlas::{self, *};
 use crate::gfx::{Canvas, Spr};
-use crate::save::Hat;
+use crate::save::{Hat, BOND_BUDDY, BOND_SOULMATE};
 
 /// Goose window canvas size (logical pixels) and where the 40x40 goose frame sits in it.
 pub const CW: i32 = 64;
@@ -29,6 +29,10 @@ pub enum State {
     Fall { vx: f32 },
     /// waddling to the garden to help himself to a tomato
     GoEat,
+    /// discreet mode: head poking up over the windows, looking around
+    Peek { dur: f32 },
+    /// playing with his toy: chase it, flick it with his beak, `kicks` more times
+    Play { kicks: u8 },
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -36,6 +40,8 @@ pub enum Bubble {
     Honk,
     Hungry,
     Zzz,
+    /// found a trinket for you
+    Gift,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -46,6 +52,8 @@ pub enum Out {
     Steal,
     /// caught the mouse cursor
     Caught,
+    /// flicked the toy with his beak (-1 left, 1 right)
+    Kick { dir: i8 },
 }
 
 /// What Toast can see of the world this tick (screen pixels).
@@ -58,6 +66,12 @@ pub struct Ctx {
     pub focus: bool,
     pub night: bool,
     pub tomatoes: u32,
+    /// discreet mode: no grumpy chasing, he keeps out of your way
+    pub discreet: bool,
+    /// friendship level (index into save::BOND_LEVELS)
+    pub bond: usize,
+    /// the toy that's out: (centre x, still rolling?)
+    pub toy: Option<(f32, bool)>,
 }
 
 pub struct Pet {
@@ -76,6 +90,8 @@ pub struct Pet {
     drops: [f32; 3],
     /// chase the mouse as soon as he lands
     angry_landing: bool,
+    /// moved this tick (for the walk animation while playing)
+    stepping: bool,
     rng: u64,
 }
 
@@ -96,6 +112,7 @@ impl Pet {
             clicks: [-100.0; 6],
             drops: [-100.0; 3],
             angry_landing: false,
+            stepping: false,
             rng: seed | 1,
         }
     }
@@ -191,7 +208,7 @@ impl Pet {
 
     fn choose(&mut self, ctx: &Ctx, out: &mut Vec<Out>) {
         let r = self.rand();
-        if !ctx.focus && self.annoy >= 70.0 {
+        if !ctx.focus && !ctx.discreet && self.annoy >= 70.0 {
             self.say(Bubble::Honk, 1.2);
             out.push(Out::Honk { angry: true });
             self.set(State::Chase);
@@ -210,6 +227,14 @@ impl Pet {
         let s = self.scale as f32;
         if ctx.focus {
             // Toast respects your focus: mostly sits quietly nearby
+            if ctx.bond >= BOND_BUDDY && r < 0.15 {
+                // a good friend keeps you company by the pot
+                let (gl, _, _, _) = ctx.garden;
+                let x = gl as f32 - (CW - 8) as f32 * s + self.range(-20.0, 0.0) * s;
+                let (tx, ty) = self.clamp_xy(x, 0.0, ctx.area);
+                self.set(State::Walk { tx, ty });
+                return;
+            }
             let st = if r < 0.55 {
                 State::Sit { dur: self.range(10.0, 25.0) }
             } else if r < 0.8 {
@@ -224,6 +249,10 @@ impl Pet {
         if ctx.night && r < 0.6 {
             let d = self.range(40.0, 120.0);
             self.set(State::Sleep { dur: d });
+            return;
+        }
+        if ctx.toy.is_some() && self.hunger < 70.0 && self.annoy < 50.0 && self.rand() < 0.2 {
+            self.play();
             return;
         }
         let st = if r < 0.45 {
@@ -277,7 +306,14 @@ impl Pet {
         // needs: fully hungry in roughly 4 hours, slower while asleep
         self.hunger = (self.hunger + dt * 100.0 / (4.0 * 3600.0) * if sleeping { 0.5 } else { 1.0 }).min(100.0);
         if self.hunger > 60.0 {
-            self.annoy += (self.hunger - 60.0) / 20.0 / 60.0 * dt;
+            let patience = if ctx.bond >= BOND_SOULMATE {
+                0.5
+            } else if ctx.bond >= BOND_BUDDY {
+                0.7
+            } else {
+                1.0
+            };
+            self.annoy += (self.hunger - 60.0) / 20.0 / 60.0 * dt * patience;
         } else {
             self.annoy -= 0.5 / 60.0 * dt;
         }
@@ -359,6 +395,50 @@ impl Pet {
                 }
             }
             State::Held => {}
+            State::Peek { dur } => {
+                // look towards the cursor
+                let mid = self.x + (CW * self.scale) as f32 / 2.0;
+                if (ctx.cursor.0 as f32 - mid).abs() > 20.0 * s {
+                    self.right = ctx.cursor.0 as f32 > mid;
+                }
+                if self.t >= dur {
+                    self.set(State::Idle { dur: 2.0 });
+                }
+            }
+            State::Play { kicks } => {
+                let Some((toy_x, rolling)) = ctx.toy else {
+                    self.set(State::Idle { dur: 1.0 });
+                    return out;
+                };
+                // stand with his beak just behind the toy, facing it
+                let mid = self.x + (CW * self.scale) as f32 / 2.0;
+                let right = if (toy_x - mid).abs() > 4.0 * s { toy_x > mid } else { self.right };
+                let reach = if right { -5.0 } else { 5.0 } * s;
+                let (tx, ty) = self.beak_target((toy_x + reach) as i32, 0, right);
+                let (tx, ty) = self.clamp_xy(tx, ty, ctx.area);
+                let before = self.x;
+                let there = self.walk_to(tx, ty, if rolling { 110.0 } else { 70.0 } * s, dt);
+                self.stepping = (self.x - before).abs() > 0.01;
+                self.right = right;
+                if there && !rolling && self.t > 0.5 {
+                    // flick it the way he's facing, unless that would just send it into the
+                    // screen edge: then he scoops it back out towards the middle
+                    let room = 180.0 * s;
+                    let forward = if right { 1 } else { -1 };
+                    let wall_ahead = if right { toy_x > ctx.area.2 as f32 - room } else { toy_x < ctx.area.0 as f32 + room };
+                    let dir = if wall_ahead { -forward } else { forward };
+                    out.push(Out::Kick { dir });
+                    if kicks <= 1 {
+                        self.hearts = 1.2;
+                        self.set(State::Happy { dur: 1.2 });
+                    } else {
+                        self.set(State::Play { kicks: kicks - 1 });
+                    }
+                } else if self.t > 12.0 {
+                    // can't get to it: lose interest
+                    self.set(State::Idle { dur: 2.0 });
+                }
+            }
             State::Fall { vx } => {
                 // gentle flapping descent with a little sideways drift
                 let ground = self.ground(ctx.area);
@@ -432,6 +512,26 @@ impl Pet {
         }
     }
 
+    /// Discreet mode: stop and poke his head up for `dur` seconds. False if he's busy.
+    pub fn peek(&mut self, dur: f32) -> bool {
+        if matches!(self.state, State::Held | State::Fall { .. } | State::Eat { .. } | State::Chase | State::GoEat) {
+            return false;
+        }
+        self.set(State::Peek { dur });
+        true
+    }
+
+    /// Go and play with the toy for a few kicks.
+    pub fn play(&mut self) {
+        let kicks = 2 + (self.rand() * 4.0) as u8;
+        self.set(State::Play { kicks });
+    }
+
+    /// Show a thought bubble for a while.
+    pub fn show(&mut self, b: Bubble, secs: f32) {
+        self.say(b, secs);
+    }
+
     pub fn pick_up(&mut self) {
         self.set(State::Held);
     }
@@ -468,7 +568,7 @@ impl Pet {
     /// Seconds until the next update is worth doing (lets the app sleep longer when calm).
     pub fn tick_hint(&self) -> u32 {
         match self.state {
-            State::Walk { .. } | State::Chase | State::GoEat | State::Held | State::Fall { .. } | State::Happy { .. } => 33,
+            State::Walk { .. } | State::Chase | State::GoEat | State::Held | State::Fall { .. } | State::Happy { .. } | State::Peek { .. } | State::Play { .. } => 33,
             State::Honk { .. } | State::Eat { .. } => 60,
             State::Sleep { .. } => 250,
             _ => 100,
@@ -479,7 +579,7 @@ impl Pet {
         let a = self.anim;
         let pick = |fr: &[Spr], per: f32| fr[((a / per) as usize) % fr.len()];
         match self.state {
-            State::Idle { .. } | State::Sit { .. } => {
+            State::Idle { .. } | State::Sit { .. } | State::Peek { .. } => {
                 let blink = (a % 3.7) < 0.15;
                 if matches!(self.state, State::Sit { .. }) {
                     SIT[blink as usize]
@@ -490,6 +590,8 @@ impl Pet {
                 }
             }
             State::Walk { .. } | State::GoEat => pick(WALK, 0.13),
+            State::Play { .. } if self.stepping => pick(WALK, 0.1),
+            State::Play { .. } => pick(&IDLE[..2], 0.4),
             State::Chase => pick(RUN, 0.07),
             State::Sleep { .. } => pick(SLEEP, 1.2),
             State::Honk { angry, .. } => HONK[angry as usize],
@@ -555,6 +657,7 @@ impl Pet {
                 Bubble::Honk => BUBBLE_HONK,
                 Bubble::Hungry => BUBBLE_HUNGRY,
                 Bubble::Zzz => BUBBLE_ZZZ,
+                Bubble::Gift => BUBBLE_GIFT,
             };
             let w = s.w as i32;
             let x = if self.right { hx - 2 } else { hx - w + 2 };
@@ -572,6 +675,9 @@ pub fn hat_sprite(h: Hat) -> Option<Spr> {
         Hat::Chef => HAT_CHEF,
         Hat::TopHat => HAT_TOPHAT,
         Hat::Crown => HAT_CROWN,
+        Hat::Wizard => HAT_WIZARD,
+        Hat::Cowboy => HAT_COWBOY,
+        Hat::Halo => HAT_HALO,
     })
 }
 
@@ -587,6 +693,9 @@ mod tests {
             focus: false,
             night: false,
             tomatoes: 0,
+            discreet: false,
+            bond: 0,
+            toy: None,
         }
     }
 
@@ -691,6 +800,8 @@ mod tests {
             State::Held,
             State::GoEat,
             State::Fall { vx: 3.0 },
+            State::Peek { dur: 1.0 },
+            State::Play { kicks: 2 },
         ];
         for (i, s) in states.iter().enumerate() {
             for right in [true, false] {
@@ -700,7 +811,7 @@ mod tests {
                 p.hearts = 1.0;
                 p.bubble = Some((Bubble::Honk, 1.0));
                 p.anim = i as f32 * 0.37;
-                p.draw(&mut c, Hat::Crown);
+                p.draw(&mut c, crate::save::HATS[i % crate::save::HATS.len()]);
                 assert!(c.px.iter().any(|&x| x != 0));
             }
         }
@@ -770,6 +881,105 @@ mod tests {
         p.t = 0.0;
         let out = run(&mut p, &low, 5.0);
         assert!(out.contains(&Out::Caught));
+    }
+
+    #[test]
+    fn discreet_goose_does_not_chase_on_his_own() {
+        let mut p = Pet::new(100.0, 800.0, 3, 95.0, 95.0, 9);
+        let c = Ctx { discreet: true, ..ctx() };
+        for _ in 0..4000 {
+            p.update(0.1, &c);
+            assert_ne!(p.state, State::Chase);
+        }
+    }
+
+    #[test]
+    fn peeks_then_goes_back_to_normal() {
+        let mut p = Pet::new(100.0, 800.0, 3, 10.0, 0.0, 9);
+        assert!(p.peek(3.0));
+        let c = Ctx { cursor: (0, 500), ..ctx() };
+        p.update(0.1, &c);
+        assert!(!p.right, "looks towards the cursor");
+        run(&mut p, &c, 3.5);
+        assert!(!matches!(p.state, State::Peek { .. }));
+        p.pick_up();
+        assert!(!p.peek(3.0), "can't peek while held");
+    }
+
+    #[test]
+    fn good_friends_are_more_patient() {
+        let mut a = Pet::new(100.0, 800.0, 3, 90.0, 0.0, 9);
+        let mut b = Pet::new(100.0, 800.0, 3, 90.0, 0.0, 9);
+        let c = Ctx { focus: true, ..ctx() };
+        let friend = Ctx { bond: BOND_SOULMATE, ..c };
+        run(&mut a, &c, 60.0);
+        run(&mut b, &friend, 60.0);
+        assert!(b.annoy < a.annoy * 0.6, "{} vs {}", b.annoy, a.annoy);
+    }
+
+    #[test]
+    fn plays_with_his_toy() {
+        let mut p = Pet::new(100.0, 800.0, 3, 10.0, 0.0, 9);
+        let c = Ctx { toy: Some((900.0, false)), ..ctx() };
+        p.play();
+        let out = run(&mut p, &c, 15.0);
+        let kick = out.iter().find_map(|o| if let Out::Kick { dir } = o { Some(*dir) } else { None });
+        assert_eq!(kick, Some(1), "walks over and flicks it to the right");
+        let beak = p.x + (BEAK_X * 3) as f32;
+        assert!((beak - 900.0).abs() < 30.0, "beak at the toy: {}", beak);
+    }
+
+    #[test]
+    fn plays_on_his_own_sometimes_but_not_during_focus() {
+        let mut p = Pet::new(100.0, 800.0, 3, 10.0, 0.0, 4);
+        let c = Ctx { toy: Some((900.0, false)), ..ctx() };
+        let mut played = false;
+        for _ in 0..6000 {
+            p.update(0.1, &c);
+            played |= matches!(p.state, State::Play { .. });
+        }
+        assert!(played);
+        let mut p = Pet::new(100.0, 800.0, 3, 10.0, 0.0, 4);
+        let c = Ctx { focus: true, ..c };
+        for _ in 0..6000 {
+            p.update(0.1, &c);
+            assert!(!matches!(p.state, State::Play { .. }));
+        }
+    }
+
+    /// Toast and his toy together, like the game runs them. Returns (kicks, toy x at the end).
+    fn play_session(toast_x: f32, toy_x: f32, secs: f32, kind: crate::save::Toy, seed: u64) -> (u32, f32, Pet) {
+        use crate::toy::Plaything;
+        let mut p = Pet::new(toast_x, 800.0, 3, 10.0, 0.0, seed);
+        let mut toy = Plaything::new(kind, toy_x);
+        p.play();
+        let mut kicks = 0;
+        let mut t = 0.0;
+        while t < secs {
+            toy.update(0.033, ctx().area, 3);
+            let c = Ctx { toy: Some((toy.x, toy.moving())), ..ctx() };
+            for o in p.update(0.033, &c) {
+                if let Out::Kick { dir } = o {
+                    kicks += 1;
+                    toy.kick(dir as f32, 1.0, 3);
+                }
+            }
+            t += 0.033;
+        }
+        (kicks, toy.x, p)
+    }
+
+    #[test]
+    fn does_not_get_stuck_in_a_corner() {
+        use crate::save::Toy;
+        for kind in [Toy::Pig, Toy::Duck, Toy::Yarn, Toy::Toast] {
+            for (i, (toast_x, toy_x)) in [(400.0, 20.0), (1500.0, 1900.0), (1700.0, 1910.0), (10.0, 25.0), (900.0, 1000.0)].into_iter().enumerate() {
+                let (kicks, end, p) = play_session(toast_x, toy_x, 30.0, kind, 3 + i as u64 * 7);
+                assert!(kicks >= 2, "{:?} from {} / {}: only {} kicks", kind, toast_x, toy_x, kicks);
+                assert!(!matches!(p.state, State::Play { .. }), "{:?} still playing after 30 s", kind);
+                assert!(end > 100.0 && end < 1820.0, "{:?} from {} / {}: left in the corner at {}", kind, toast_x, toy_x, end);
+            }
+        }
     }
 
     #[test]
