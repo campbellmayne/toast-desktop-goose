@@ -8,10 +8,10 @@ Toast is a tiny pixel-art goose who lives on top of your Windows taskbar or Mac 
 - **Feed him.** Drag a tomato from the pot onto Toast. A fed goose is a happy goose.
 - **Personality.** Toast waddles along the taskbar, naps, sits quietly beside you while you focus, and honks. If he's hungry or you keep poking him, he gets grumpy (💢) and **chases your mouse** along the taskbar until he catches it. When he gets really hungry he waddles over to the pot and helps himself.
 - **Discreet mode.** Toast stays behind your windows instead of on top of them, and pokes his head up from behind the taskbar now and then: to look around, when a session ends, when a break is over or when he's hungry. On Windows a small timer pill stays in view (click it to start or pause, drag it anywhere); on a Mac the timer is in the menu bar.
-- **Wardrobe.** Finishing sessions unlocks hats: party hat (3), flower (6), beanie (10), chef's hat (15), top hat (25), crown (40), wizard hat (50), viking helmet (75) and halo (100). It also unlocks feather colours (greylag 5, toasted 12, midnight 30), pots (blue 8, mint 18, gold 35) and golden tomatoes (20).
+- **Wardrobe.** Finishing sessions unlocks hats: party hat (3), flower (6), beanie (10), chef's hat (15), top hat (25), crown (40), wizard hat (50), cowboy hat (75) and halo (100). It also unlocks pots (blue 8, mint 18) and golden tomatoes (20).
 - **Daily goal and streak.** Pick how many sessions a day you're aiming for. Reaching it earns a bonus golden tomato and grows your streak.
 - **Friendship.** Feeding, petting and focusing together builds Toast's bond with you, from Stranger to Soulmate. Good friends are more patient when hungry, keep you company by the pot while you focus, find more treasures and grow more golden tomatoes.
-- **Toast's treasures.** After a session Toast sometimes brings you something he found (a lost sock, a rubber duck, a golden egg...). Find all 16 to unlock golden goose feathers.
+- **Toast's treasures.** After a session Toast sometimes brings you something he found (a lost sock, a rubber duck, a golden egg...). Find all 16 to unlock the golden pot.
 - **Light.** It's one ~450 KB native exe with no runtime, browser engine or GPU use. It uses a few MB of RAM, ticks slowly when Toast is calm, and hides itself while a fullscreen game or presentation is running.
 
 ## Install

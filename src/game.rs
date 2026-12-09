@@ -8,7 +8,7 @@ use crate::garden::{self, GH, GW, LABEL_BOTTOM, LABEL_TOP, MH, MW};
 use crate::gfx::Canvas;
 use crate::pet::{Bubble, Ctx, Out, Pet, State, CH, CW};
 use crate::pomodoro::{Event, Phase, Pomodoro};
-use crate::save::{self, Hat, Plumage, Pot, Save, BOND_BEST, BOND_LEVELS, BOND_SOULMATE, HATS, PLUMAGES, POTS, TRINKETS};
+use crate::save::{self, Hat, Pot, Save, BOND_BEST, BOND_LEVELS, BOND_SOULMATE, HATS, POTS, TRINKETS};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Sound {
@@ -108,7 +108,6 @@ const ID_BREAK_BASE: usize = 300;
 const ID_LONG_BASE: usize = 400;
 const ID_HAT_BASE: usize = 500;
 const ID_SIZE_BASE: usize = 600;
-const ID_PLUMAGE_BASE: usize = 700;
 const ID_POT_BASE: usize = 800;
 const ID_GOAL_BASE: usize = 900;
 
@@ -349,8 +348,8 @@ impl Game {
         let gift = self.find_trinket(bond_before);
         if let Some(i) = gift {
             news.push(format!("Toast found you a {}! ({}/{})", TRINKETS[i].to_lowercase(), self.save.trinkets_found(), TRINKETS.len()));
-            if self.save.plumage_unlocked(Plumage::Golden) {
-                news.push("Collection complete: Golden goose feathers unlocked!".into());
+            if self.save.collection_complete() {
+                news.push("Collection complete: the golden pot is yours!".into());
             }
         }
         let bond_now = self.save.bond_level();
@@ -494,7 +493,7 @@ impl Game {
         self.goose.on_top = !discreet || self.peek.is_some() || matches!(self.pet.state, State::Held | State::Fall { .. });
         self.garden.on_top = !discreet;
 
-        self.pet.draw(&mut self.goose.canvas, self.save.hat, self.save.plumage);
+        self.pet.draw(&mut self.goose.canvas, self.save.hat);
         let offset = self.peek_offset();
         (self.goose.x, self.goose.y) = (self.pet.x as i32, self.pet.y as i32 + offset);
         if offset > 0 {
@@ -747,23 +746,15 @@ impl Game {
                 item(ID_HAT_BASE + h as usize, label, s.hat == h, unlocked)
             })
             .collect();
-        let feathers = PLUMAGES
-            .iter()
-            .map(|&f| {
-                let unlocked = s.plumage_unlocked(f);
-                let label = match (unlocked, f.unlock_at()) {
-                    (true, _) => f.name().to_string(),
-                    (false, Some(at)) => locked(f.name(), at),
-                    (false, None) => format!("{}  (locked: find all {} trinkets)", f.name(), TRINKETS.len()),
-                };
-                item(ID_PLUMAGE_BASE + f as usize, label, s.plumage == f, unlocked)
-            })
-            .collect();
         let pots = POTS
             .iter()
             .map(|&pt| {
                 let unlocked = s.pot_unlocked(pt);
-                let label = if unlocked { pt.name().to_string() } else { locked(pt.name(), pt.unlock_at()) };
+                let label = match (unlocked, pt.unlock_at()) {
+                    (true, _) => pt.name().to_string(),
+                    (false, Some(at)) => locked(pt.name(), at),
+                    (false, None) => format!("{}  (locked: find all {} treasures)", pt.name(), TRINKETS.len()),
+                };
                 item(ID_POT_BASE + pt as usize, label, s.pot == pt, unlocked)
             })
             .collect();
@@ -771,7 +762,6 @@ impl Game {
             label: "Wardrobe".into(),
             items: vec![
                 MenuItem::Sub { label: "Hats".into(), items: hats },
-                MenuItem::Sub { label: "Feathers".into(), items: feathers },
                 MenuItem::Sub { label: "Pot".into(), items: pots },
             ],
         });
@@ -781,8 +771,8 @@ impl Game {
             .map(|(i, name)| info(if s.trinkets & (1 << i) != 0 { name.to_string() } else { "???".to_string() }))
             .collect();
         found.push(MenuItem::Sep);
-        found.push(info(if s.plumage_unlocked(Plumage::Golden) {
-            "Complete! Golden goose feathers unlocked.".to_string()
+        found.push(info(if s.collection_complete() {
+            "Complete! The golden pot is yours.".to_string()
         } else {
             "Toast sometimes finds these after a focus session.".to_string()
         }));
@@ -872,12 +862,6 @@ impl Game {
                 }
             }
             x if (ID_SIZE_BASE..ID_SIZE_BASE + 10).contains(&x) => self.set_scale((x - ID_SIZE_BASE) as i32),
-            x if (ID_PLUMAGE_BASE..ID_PLUMAGE_BASE + 10).contains(&x) => {
-                let f = Plumage::from_u32((x - ID_PLUMAGE_BASE) as u32);
-                if self.save.plumage_unlocked(f) {
-                    self.save.plumage = f;
-                }
-            }
             x if (ID_POT_BASE..ID_POT_BASE + 10).contains(&x) => {
                 let pt = Pot::from_u32((x - ID_POT_BASE) as u32);
                 if self.save.pot_unlocked(pt) {
@@ -1021,12 +1005,11 @@ mod tests {
         assert_eq!(g.scale(), 4);
         g.command(&p, ID_HAT_BASE + Hat::Crown as usize);
         assert_eq!(g.save.hat, Hat::None, "crown is locked");
-        g.command(&p, ID_PLUMAGE_BASE + Plumage::Toasted as usize);
-        assert_eq!(g.save.plumage, Plumage::Classic, "toasted is locked");
-        g.save.sessions_total = 12;
-        g.command(&p, ID_PLUMAGE_BASE + Plumage::Toasted as usize);
         g.command(&p, ID_POT_BASE + Pot::Blue as usize);
-        assert_eq!((g.save.plumage, g.save.pot), (Plumage::Toasted, Pot::Blue));
+        assert_eq!(g.save.pot, Pot::Terracotta, "blue pot is locked");
+        g.save.sessions_total = 12;
+        g.command(&p, ID_POT_BASE + Pot::Blue as usize);
+        assert_eq!(g.save.pot, Pot::Blue);
         g.command(&p, ID_GOAL_BASE + 6);
         assert_eq!(g.save.goal, 6);
         g.command(&p, ID_DISCREET);
@@ -1130,7 +1113,7 @@ mod tests {
             g.find_trinket(0);
         }
         assert_eq!(g.save.trinkets_found() as usize, TRINKETS.len());
-        assert!(g.save.plumage_unlocked(Plumage::Golden));
+        assert!(g.save.pot_unlocked(Pot::Gold));
         assert_eq!(g.find_trinket(0), None);
     }
 }

@@ -2,7 +2,7 @@
 
 use crate::atlas::{self, *};
 use crate::gfx::{Canvas, Spr};
-use crate::save::{Hat, Plumage, BOND_BUDDY, BOND_SOULMATE};
+use crate::save::{Hat, BOND_BUDDY, BOND_SOULMATE};
 
 /// Goose window canvas size (logical pixels) and where the 40x40 goose frame sits in it.
 pub const CW: i32 = 64;
@@ -548,12 +548,12 @@ impl Pet {
     }
 
     /// Draw Toast (and his hat, bubbles, hearts...) into a CW x CH canvas.
-    pub fn draw(&self, c: &mut Canvas, hat: Hat, plumage: Plumage) {
+    pub fn draw(&self, c: &mut Canvas, hat: Hat) {
         c.clear();
         let f = self.frame();
         let flip = !self.right;
         let dir = if self.right { 1 } else { -1 };
-        c.blit_pal(f, GX, GY, flip, &plumage_palette(plumage));
+        c.blit(f, GX, GY, flip);
         let hx = GX + if flip { 39 - f.ax as i32 } else { f.ax as i32 };
         let hy = GY + f.ay as i32;
 
@@ -611,24 +611,6 @@ impl Pet {
     }
 }
 
-/// The atlas palette with Toast's feathers recoloured.
-pub fn plumage_palette(p: Plumage) -> [u32; PALETTE_LEN] {
-    let mut pal = atlas::PALETTE;
-    // indices: 2 = white feathers, 3 = grey shade, 4 = wing lines, 7 = eye
-    let (w, g, d, eye) = match p {
-        Plumage::Classic => return pal,
-        Plumage::Greylag => (0xFFBAB4AA, 0xFF968E86, 0xFF706862, 0xFF141218),
-        Plumage::Toasted => (0xFFE2B270, 0xFFC48C50, 0xFF9C6434, 0xFF141218),
-        Plumage::Midnight => (0xFF545870, 0xFF3E4258, 0xFF2E3042, 0xFFFCD640),
-        Plumage::Golden => (0xFFFCDE6E, 0xFFE8B83C, 0xFFC4921E, 0xFF141218),
-    };
-    pal[2] = w;
-    pal[3] = g;
-    pal[4] = d;
-    pal[7] = eye;
-    pal
-}
-
 pub fn hat_sprite(h: Hat) -> Option<Spr> {
     Some(match h {
         Hat::None => return None,
@@ -639,7 +621,7 @@ pub fn hat_sprite(h: Hat) -> Option<Spr> {
         Hat::TopHat => HAT_TOPHAT,
         Hat::Crown => HAT_CROWN,
         Hat::Wizard => HAT_WIZARD,
-        Hat::Viking => HAT_VIKING,
+        Hat::Cowboy => HAT_COWBOY,
         Hat::Halo => HAT_HALO,
     })
 }
@@ -772,7 +754,7 @@ mod tests {
                 p.hearts = 1.0;
                 p.bubble = Some((Bubble::Honk, 1.0));
                 p.anim = i as f32 * 0.37;
-                p.draw(&mut c, crate::save::HATS[i % crate::save::HATS.len()], crate::save::PLUMAGES[i % 5]);
+                p.draw(&mut c, crate::save::HATS[i % crate::save::HATS.len()]);
                 assert!(c.px.iter().any(|&x| x != 0));
             }
         }
@@ -876,14 +858,6 @@ mod tests {
         run(&mut a, &c, 60.0);
         run(&mut b, &friend, 60.0);
         assert!(b.annoy < a.annoy * 0.6, "{} vs {}", b.annoy, a.annoy);
-    }
-
-    #[test]
-    fn plumage_recolours_feathers_only() {
-        let pal = plumage_palette(Plumage::Toasted);
-        assert_ne!(pal[2], atlas::PALETTE[2]);
-        assert_eq!(pal[5], atlas::PALETTE[5], "beak stays orange");
-        assert_eq!(plumage_palette(Plumage::Classic), atlas::PALETTE);
     }
 
     #[test]

@@ -425,12 +425,14 @@ def hat(kind):
         c.poly([(9, 1.5), (4.5, 9.5), (10, 9.5)], "B")
         c.rect(0, 10, 13, 11, "b")
         c.set(7, 4, "Y"); c.set(6, 7, "Y"); c.set(9, 8, "A"); c.set(9, 1, "Y")
-    elif kind == "VIKING":
-        c.ellipse(7, 11, 5.5, 5.5, "G")
-        c.ellipse(6.5, 10, 3.8, 3.8, "A", shade=lambda x, y: None if y < 8 else "G")
-        c.rect(1, 10, 12, 11, "y")
-        c.stamp(["C.", "CC", ".C", ".C"], 0, 4)
-        c.stamp([".C", "CC", "C.", "C."], 12, 4)
+    elif kind == "COWBOY":
+        c.rect(4, 2, 9, 9, "T")
+        c.set(4, 2, "."); c.set(9, 2, "."); c.rect(6, 2, 7, 3, "t")  # dented crown
+        c.rect(4, 8, 9, 8, "S")  # hat band
+        c.rect(1, 9, 12, 10, "T")
+        c.rect(0, 7, 0, 9, "T"); c.rect(13, 7, 13, 9, "T")  # brim curls up at the sides
+        c.rect(2, 10, 11, 10, "t")
+        c.set(5, 3, "h"); c.set(5, 4, "h")
     elif kind == "HALO":
         c.ellipse(7, 4, 6, 2.4, "Y")
         c.ellipse(7, 4, 3.8, 1.1, ".")
@@ -460,7 +462,7 @@ def build():
     sprites.append(("BUBBLE_HUNGRY", bubble("?"), (0, 0)))
     sprites.append(("BUBBLE_ZZZ", bubble("ZZZ", "Z"), (0, 0)))
     sprites.append(("BUBBLE_GIFT", bubble_gift(), (0, 0)))
-    for h in ("PARTY", "FLOWER", "BEANIE", "CHEF", "TOPHAT", "CROWN", "WIZARD", "VIKING", "HALO"):
+    for h in ("PARTY", "FLOWER", "BEANIE", "CHEF", "TOPHAT", "CROWN", "WIZARD", "COWBOY", "HALO"):
         sprites.append((f"HAT_{h}", hat(h), (0, 0)))
     names = {"0": "D0", "1": "D1", "2": "D2", "3": "D3", "4": "D4", "5": "D5", "6": "D6",
              "7": "D7", "8": "D8", "9": "D9", ":": "COLON", "x": "TIMES", "+": "PLUS"}

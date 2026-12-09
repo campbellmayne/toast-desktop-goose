@@ -12,12 +12,12 @@ pub enum Hat {
     TopHat,
     Crown,
     Wizard,
-    Viking,
+    Cowboy,
     Halo,
 }
 
 pub const HATS: [Hat; 10] =
-    [Hat::None, Hat::Party, Hat::Flower, Hat::Beanie, Hat::Chef, Hat::TopHat, Hat::Crown, Hat::Wizard, Hat::Viking, Hat::Halo];
+    [Hat::None, Hat::Party, Hat::Flower, Hat::Beanie, Hat::Chef, Hat::TopHat, Hat::Crown, Hat::Wizard, Hat::Cowboy, Hat::Halo];
 
 impl Hat {
     pub fn from_u32(v: u32) -> Hat {
@@ -33,7 +33,7 @@ impl Hat {
             Hat::TopHat => "Top hat",
             Hat::Crown => "Crown",
             Hat::Wizard => "Wizard hat",
-            Hat::Viking => "Viking helmet",
+            Hat::Cowboy => "Cowboy hat",
             Hat::Halo => "Halo",
         }
     }
@@ -48,45 +48,8 @@ impl Hat {
             Hat::TopHat => 25,
             Hat::Crown => 40,
             Hat::Wizard => 50,
-            Hat::Viking => 75,
+            Hat::Cowboy => 75,
             Hat::Halo => 100,
-        }
-    }
-}
-
-/// Feather colours. Golden is earned by finding every trinket, the rest by sessions.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Plumage {
-    Classic = 0,
-    Greylag,
-    Toasted,
-    Midnight,
-    Golden,
-}
-
-pub const PLUMAGES: [Plumage; 5] = [Plumage::Classic, Plumage::Greylag, Plumage::Toasted, Plumage::Midnight, Plumage::Golden];
-
-impl Plumage {
-    pub fn from_u32(v: u32) -> Plumage {
-        *PLUMAGES.get(v as usize).unwrap_or(&Plumage::Classic)
-    }
-    pub fn name(self) -> &'static str {
-        match self {
-            Plumage::Classic => "Classic white",
-            Plumage::Greylag => "Greylag grey",
-            Plumage::Toasted => "Toasted brown",
-            Plumage::Midnight => "Midnight",
-            Plumage::Golden => "Golden goose",
-        }
-    }
-    /// Sessions needed, or None for the golden goose (complete the trinket collection).
-    pub fn unlock_at(self) -> Option<u32> {
-        match self {
-            Plumage::Classic => Some(0),
-            Plumage::Greylag => Some(5),
-            Plumage::Toasted => Some(12),
-            Plumage::Midnight => Some(30),
-            Plumage::Golden => None,
         }
     }
 }
@@ -113,12 +76,13 @@ impl Pot {
             Pot::Gold => "Golden pot",
         }
     }
-    pub fn unlock_at(self) -> u32 {
+    /// Sessions needed, or None for the golden pot (complete the treasure collection).
+    pub fn unlock_at(self) -> Option<u32> {
         match self {
-            Pot::Terracotta => 0,
-            Pot::Blue => 8,
-            Pot::Mint => 18,
-            Pot::Gold => 35,
+            Pot::Terracotta => Some(0),
+            Pot::Blue => Some(8),
+            Pot::Mint => Some(18),
+            Pot::Gold => None,
         }
     }
 }
@@ -162,8 +126,7 @@ pub fn bond_level(points: u32) -> usize {
 /// Every session-based unlock, sorted.
 fn session_unlocks() -> Vec<(u32, &'static str)> {
     let mut items: Vec<(u32, &'static str)> = HATS[1..].iter().map(|h| (h.unlock_at(), h.name())).collect();
-    items.extend(PLUMAGES[1..].iter().filter_map(|p| p.unlock_at().map(|a| (a, p.name()))));
-    items.extend(POTS[1..].iter().map(|p| (p.unlock_at(), p.name())));
+    items.extend(POTS[1..].iter().filter_map(|p| p.unlock_at().map(|a| (a, p.name()))));
     items.push((GOLDEN_UNLOCK, "Golden tomatoes"));
     items.sort();
     items
@@ -210,7 +173,6 @@ pub struct Save {
     pub garden_y: i32, // i32::MIN = default position
     pub last_seen: u64, // unix seconds
     pub hidden: bool,
-    pub plumage: Plumage,
     pub pot: Pot,
     /// stay behind other windows, peek up now and then
     pub discreet: bool,
@@ -251,7 +213,6 @@ impl Default for Save {
             garden_y: i32::MIN,
             last_seen: 0,
             hidden: false,
-            plumage: Plumage::Classic,
             pot: Pot::Terracotta,
             discreet: false,
             mini: true,
@@ -273,15 +234,15 @@ impl Save {
         self.sessions_total >= h.unlock_at()
     }
 
-    pub fn plumage_unlocked(&self, p: Plumage) -> bool {
+    pub fn pot_unlocked(&self, p: Pot) -> bool {
         match p.unlock_at() {
             Some(n) => self.sessions_total >= n,
-            None => self.trinkets & ALL_TRINKETS == ALL_TRINKETS,
+            None => self.collection_complete(),
         }
     }
 
-    pub fn pot_unlocked(&self, p: Pot) -> bool {
-        self.sessions_total >= p.unlock_at()
+    pub fn collection_complete(&self) -> bool {
+        self.trinkets & ALL_TRINKETS == ALL_TRINKETS
     }
 
     pub fn trinkets_found(&self) -> u32 {
@@ -348,12 +309,12 @@ impl Save {
             "version=1\nfocus_min={}\nbreak_min={}\nlong_break_min={}\nlong_every={}\nauto_break={}\nauto_focus={}\n\
              sessions_total={}\nsessions_today={}\ntoday={}\nbest_day={}\ntomatoes={}\ngolden={}\neaten={}\n\
              hunger={:.1}\nannoy={:.1}\nhat={}\nsound={}\nsize={}\ngarden_x={}\ngarden_y={}\nlast_seen={}\nhidden={}\n\
-             plumage={}\npot={}\ndiscreet={}\nmini={}\nmini_x={}\nmini_y={}\ngoal={}\ngoal_day={}\nstreak={}\nbest_streak={}\n\
+             pot={}\ndiscreet={}\nmini={}\nmini_x={}\nmini_y={}\ngoal={}\ngoal_day={}\nstreak={}\nbest_streak={}\n\
              bond={}\npets_today={}\ntrinkets={}\n",
             s.focus_min, s.break_min, s.long_break_min, s.long_every, b(s.auto_break), b(s.auto_focus),
             self.sessions_total, self.sessions_today, self.today, self.best_day, self.tomatoes, self.golden,
             self.eaten, self.hunger, self.annoy, self.hat as u32, b(self.sound), self.size, self.garden_x,
-            self.garden_y, self.last_seen, b(self.hidden), self.plumage as u32, self.pot as u32, b(self.discreet),
+            self.garden_y, self.last_seen, b(self.hidden), self.pot as u32, b(self.discreet),
             b(self.mini), self.mini_x, self.mini_y, self.goal, self.goal_day, self.streak, self.best_streak,
             self.bond, self.pets_today, self.trinkets
         )
@@ -393,7 +354,6 @@ impl Save {
                 "garden_y" => if let Some(x) = i() { d.garden_y = x },
                 "last_seen" => if let Some(x) = v.parse::<u64>().ok() { d.last_seen = x },
                 "hidden" => if let Some(x) = bl() { d.hidden = x },
-                "plumage" => if let Some(x) = u() { d.plumage = Plumage::from_u32(x) },
                 "pot" => if let Some(x) = u() { d.pot = Pot::from_u32(x) },
                 "discreet" => if let Some(x) = bl() { d.discreet = x },
                 "mini" => if let Some(x) = bl() { d.mini = x },
@@ -416,9 +376,6 @@ impl Save {
         if !d.hat_unlocked(d.hat) {
             d.hat = Hat::None;
         }
-        if !d.plumage_unlocked(d.plumage) {
-            d.plumage = Plumage::Classic;
-        }
         if !d.pot_unlocked(d.pot) {
             d.pot = Pot::Terracotta;
         }
@@ -440,7 +397,6 @@ mod tests {
         s.settings.auto_focus = true;
         s.garden_x = -300;
         s.last_seen = 1_800_000_000;
-        s.plumage = Plumage::Toasted;
         s.pot = Pot::Blue;
         s.discreet = true;
         s.mini = false;
@@ -466,14 +422,14 @@ mod tests {
 
     #[test]
     fn locked_cosmetics_are_removed_on_load() {
-        let s = Save::parse("sessions_total=5\nplumage=3\npot=3\n");
-        assert_eq!((s.plumage, s.pot), (Plumage::Classic, Pot::Terracotta));
-        let s = Save::parse("sessions_total=35\nplumage=3\npot=3\n");
-        assert_eq!((s.plumage, s.pot), (Plumage::Midnight, Pot::Gold));
-        let s = Save::parse("sessions_total=999\nplumage=4\n");
-        assert_eq!(s.plumage, Plumage::Classic, "golden goose needs the whole collection");
-        let s = Save::parse(&format!("plumage=4\ntrinkets={}\n", ALL_TRINKETS));
-        assert_eq!(s.plumage, Plumage::Golden);
+        let s = Save::parse("sessions_total=5\npot=2\n");
+        assert_eq!(s.pot, Pot::Terracotta);
+        let s = Save::parse("sessions_total=18\npot=2\n");
+        assert_eq!(s.pot, Pot::Mint);
+        let s = Save::parse("sessions_total=999\npot=3\n");
+        assert_eq!(s.pot, Pot::Terracotta, "golden pot needs the whole collection");
+        let s = Save::parse(&format!("pot=3\ntrinkets={}\n", ALL_TRINKETS));
+        assert_eq!(s.pot, Pot::Gold);
     }
 
     #[test]
@@ -539,7 +495,7 @@ mod tests {
     #[test]
     fn unlock_schedule() {
         assert_eq!(next_unlock(0), Some((3, "Party hat")));
-        assert_eq!(next_unlock(3), Some((5, "Greylag grey")));
+        assert_eq!(next_unlock(3), Some((6, "Flower")));
         assert_eq!(next_unlock(18), Some((20, "Golden tomatoes")));
         assert_eq!(next_unlock(75), Some((100, "Halo")));
         assert_eq!(next_unlock(100), None);
